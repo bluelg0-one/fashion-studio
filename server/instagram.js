@@ -26,7 +26,7 @@ export function graphSetup(env) {
 }
 // Vercel 요청 한도(4.5MB) 안쪽. 사진은 한 요청에 1장씩 받습니다.
 const MAX_IMAGE_CHARS=4_200_000, MAX_BODY=MAX_IMAGE_CHARS+20_000;
-export const IG_LIMITS={maxImages:10,captionMax:2200,hashtagMax:30,minRatio:.8,maxRatio:1.91};
+export const IG_LIMITS={maxImages:10,captionMax:2200,hashtagMax:5,minRatio:.8,maxRatio:1.91};
 const BLOB_HOST='.public.blob.vercel-storage.com', BLOB_PREFIX='instagram/', DAY=24*60*60*1000;
 const fail=(message,status)=>Object.assign(new Error(message),{status});
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -141,7 +141,8 @@ async function publish(body,env,request,store,delay) {
   if(!urls.length||urls.length>IG_LIMITS.maxImages)throw fail(`사진은 1~${IG_LIMITS.maxImages}장이어야 합니다.`,400);
   if(!urls.every(url=>typeof url==='string'&&store.owns(url))||new Set(urls).size!==urls.length)throw fail('이 앱에서 올린 사진만 게시할 수 있습니다.',400);
   if(caption.length>IG_LIMITS.captionMax)throw fail(`캡션은 ${IG_LIMITS.captionMax}자 이하여야 합니다.`,400);
-  if(countHashtags(caption)>IG_LIMITS.hashtagMax)throw fail(`해시태그는 ${IG_LIMITS.hashtagMax}개 이하여야 합니다.`,400);
+  // 023: 인스타 해시태그 한도 5개(2025-12 변경). 화면 검사를 우회해도 인스타에 요청하지 않고 거절합니다.
+  if(countHashtags(caption)>IG_LIMITS.hashtagMax)throw fail(`해시태그는 ${IG_LIMITS.hashtagMax}개까지만 올라갑니다(지금 ${countHashtags(caption)}개)`,400);
   try {
     const {id:user,username}=await account(env,request);
     let creation;

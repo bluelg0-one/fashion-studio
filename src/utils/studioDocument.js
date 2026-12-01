@@ -62,7 +62,7 @@ export const guideUrl = (type,lang,opts) => 'data:image/svg+xml;charset=utf-8,'+
 // 사진마다 아래에 작게 'AI 모델 컷' 표시를 반드시 붙입니다(쇼핑몰 정책·신뢰). 저장한 컷이 없으면 아무것도 그리지 않습니다.
 // 나중에 켜면 'AI 모델 컷' 표시와 함께 디테일 다음, 사이즈 앞에 들어갑니다.
 export const MODEL_CUT_V2 = {enabled:true, label:'AI 모델 컷'};
-const DETAIL_ORDER_V2 = ['neckline','fabric','placket','waist','hem','cuff'];
+export const DETAIL_ORDER_V2 = ['neckline','fabric','placket','waist','hem','cuff'];
 // 두손 베이직(015) INFO 표: 사장님이 입력한 칸만 줄로 만듭니다(비면 줄 없음, 모두 비면 INFO 없음).
 export const INFO_FIELDS=[['material','소재'],['care','세탁'],['fitNote','핏']];
 // 쿠팡형(022, variant:'coupang'): POINT 항목 이름·순서
