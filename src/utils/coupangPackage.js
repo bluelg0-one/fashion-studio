@@ -5,7 +5,7 @@ import { loadImage } from './studioImages.js'
 import { CHANNELS, DEFAULT_MARGIN } from './channelSpecs.js'
 import { placeOnWhite, contentBox, safeName } from './channelExport.js'
 import { renderThemed, themedHtml } from './detailThemes.js'
-import { optionCsv, checkText, optionImageName, bulkRows, bulkTsv } from './coupangListing.js'
+import { optionCsv, checkText, imageNames, bulkRows, bulkTsv } from './coupangListing.js'
 import { photoKey } from './listing.js'
 
 export const COUPANG = CHANNELS.find(c => c.id === 'coupang')
@@ -70,11 +70,12 @@ export function sheetText(sheet, { need = 0 } = {}) {
 }
 // photos = {main:{src}, extra:[{src, ai}], options:[{color, src}]} · detail = {parts, html}
 export async function coupangZip({ name, listing, conv, checks, confirmText, photos, detail, aiLabel = true, category = null, categoryData = null, onProgress = () => {} }) {
+  const names = imageNames(listing, { extraCount: photos.extra.length, detailCount: detail.parts.length })
   const zip = new JSZip(), root = zip.folder(safeName(name)), need = conv.sheet.filter(r => r.need).length + checks.filter(c => c.level === 'red').length
-  onProgress('대표 이미지'); const main = await renderPhoto(photos.main.src); root.file('01_대표/대표.jpg', main.blob)
-  for (let i = 0; i < photos.extra.length; i++) { onProgress(`추가 이미지 ${i + 1}/${photos.extra.length}`); const e = photos.extra[i]; root.file(`02_추가/추가_${pad(i + 1)}.jpg`, (await renderPhoto(e.src, { ai: e.ai, aiLabel })).blob) }
-  for (const o of photos.options) { onProgress(`옵션 이미지 ${o.color}`); root.file(`03_옵션이미지/${optionImageName(o.color)}`, (await renderPhoto(o.src)).blob) }
-  detail.parts.forEach((p, i) => root.file(`04_상세/상세_${pad(i + 1)}.jpg`, p.blob))
+  onProgress('대표 이미지'); const main = await renderPhoto(photos.main.src); root.file(`01_대표/${names.main}`, main.blob)
+  for (let i = 0; i < photos.extra.length; i++) { onProgress(`추가 이미지 ${i + 1}/${photos.extra.length}`); const e = photos.extra[i]; root.file(`02_추가/${names.extra[i]}`, (await renderPhoto(e.src, { ai: e.ai, aiLabel })).blob) }
+  for (const o of photos.options) { onProgress(`옵션 이미지 ${o.color}`); root.file(`03_옵션이미지/${names.option(o.color)}`, (await renderPhoto(o.src)).blob) }
+  detail.parts.forEach((p, i) => root.file(`04_상세/${names.detail[i]}`, p.blob))
   if (detail.html) root.file('04_상세/상세.html', detail.html)
   root.file('WING_입력정리.txt', sheetText(conv.sheet, { need }))
   root.file('옵션표.csv', optionCsv(conv.optionRows))

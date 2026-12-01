@@ -75,7 +75,7 @@ export const ORIGINS = ['한국', '중국', '베트남']
 // 판매자 공통값(값은 브라우저·드라이브에만, 코드에는 칸 정의만)
 export const SELLER_FIELDS = [
   ['maker', '제조자·수입자 표기', true], ['warranty', '품질보증기준', true], ['as', 'A/S 책임자와 전화번호', true],
-  ['shipFrom', '출고지 이름', true], ['returnTo', '반품지 이름', true], ['shipMode', '배송비 방식', true], ['shipFee', '배송비 금액(원)', false], ['freeOver', '무료 기준 금액(원)', false],
+  ['shipFrom', '출고지 이름', true], ['returnTo', '반품지 이름', true], ['leadDays', '출고 소요일(주문~출고, 일)', true], ['shipMode', '배송비 방식', true], ['shipFee', '배송비 금액(원)', false], ['freeOver', '무료 기준 금액(원)', false],
   ['returnFee', '반품 배송비(편도, 원)', true], ['exchangeFee', '교환 배송비(왕복, 원)', true], ['guide', '배송·교환 안내 문구', true], ['colorNote', '색 차이 안내 한 줄', false],
 ]
 export const SHIP_MODES = [['free', '무료'], ['conditional', '조건부 무료'], ['paid', '유료']]

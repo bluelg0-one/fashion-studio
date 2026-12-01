@@ -6,7 +6,7 @@ import {buildListing} from '../src/utils/listing.js';
 import {nameCandidates, nameProblems, tagCandidates, notices, toCoupang, checkCoupang, optionCsv, NEED} from '../src/utils/coupangListing.js';
 import {WING_ORDER, BRAND} from '../src/utils/coupangRules.js';
 // 022 쿠팡 등록 묶음(계산만, 쿠팡 API·유료 호출 없음). 판매자 공통값은 가짜 값만 씁니다.
-const FAKE_SELLER={maker:'상세페이지 참조',warranty:'관련 법 및 소비자분쟁해결기준에 따름',as:'고객센터 010-0000-0000',shipFrom:'출고지(가짜)',returnTo:'반품지(가짜)',shipMode:'paid',shipFee:1000,returnFee:1000,exchangeFee:2000,guide:'교환·반품 안내(가짜)'};
+const FAKE_SELLER={maker:'상세페이지 참조',warranty:'관련 법 및 소비자분쟁해결기준에 따름',as:'고객센터 010-0000-0000',shipFrom:'출고지(가짜)',returnTo:'반품지(가짜)',shipMode:'paid',shipFee:1000,returnFee:1000,exchangeFee:2000,guide:'교환·반품 안내(가짜)',leadDays:2};
 const product=(id,color,{sizes=['S','M'],extra={}}={})=>({id,name:`니트 ${color}`,data:{garment:'long-top',texts:{colorName:color,material:'',care:'',intro:''},
  sizeRows:{'long-top':sizes.map(s=>({size:s,chest:'50',length:'60'}))},slots:{hero:{id:'hero',image:'data:image/png;base64,H'},back:{id:'back',image:'data:image/png;base64,B'}},...extra}});
 test('022 buildListing: 2 colours × 2 sizes → 4 variants; empty values stay empty (no invented material/origin/price)',()=>{
@@ -82,7 +82,7 @@ test('022 public repo guard: only the fake phone 010-0000-0000 appears in code/t
  const bad=[];for(const f of files){const t=readFileSync(f,'utf8');for(const m of t.matchAll(/0\d{1,2}-\d{3,4}-\d{4}/g))if(m[0]!=='010-0000-0000')bad.push(`${f}: ${m[0]}`);}
  assert.deepEqual(bad,[],'실제 전화번호 형식 금지');
 });
-import {sellerProblems, sellerForListing, cleanNumber, newerSeller} from '../src/utils/sellerProfile.js';
+import {sellerProblems, sellerForListing, cleanNumber, newerSeller, emptySeller} from '../src/utils/sellerProfile.js';
 test('022-2 seller profile: required fields reported, numbers only, phone format warning, merge newer, numbers converted for the listing',()=>{
  const empty=sellerProblems({});assert.ok(empty.missing.length>=9);
  const full=sellerProblems({...FAKE_SELLER});assert.deepEqual(full.missing,[]);assert.deepEqual(full.warn,[]);
@@ -90,6 +90,10 @@ test('022-2 seller profile: required fields reported, numbers only, phone format
  assert.ok(sellerProblems({...FAKE_SELLER,as:'고객센터'}).warn.length===1,'전화번호 형식 경고');
  assert.equal(cleanNumber('3,000원'),'3000');
  const L=sellerForListing({...FAKE_SELLER,shipFee:'1000',freeOver:''});assert.equal(L.shipFee,1000);assert.equal(L.freeOver,null);assert.equal(L.colorNote,null);
+ // 025 출고 소요일: 필수, 1 이상(0·빈칸은 빠진 것), 기본값 없음
+ for(const v of ['','0',null])assert.ok(sellerProblems({...FAKE_SELLER,leadDays:v}).missing.some(m=>m.key==='leadDays'),`leadDays ${v}`);
+ assert.equal(sellerForListing({...FAKE_SELLER,leadDays:'0'}).leadDays,null);assert.equal(sellerForListing({...FAKE_SELLER,leadDays:'3'}).leadDays,3);
+ assert.equal(emptySeller().leadDays,undefined,'기본값 없음');
  assert.equal(newerSeller({at:5,maker:'a'},{at:9,maker:'b'}).maker,'b');assert.equal(newerSeller({at:9,maker:'a'},{at:5,maker:'b'}).maker,'a');
 });
 import {documentBlocks} from '../src/utils/studioDocument.js';
@@ -218,15 +222,17 @@ test('025 bulk rows: one row per option, 125 cells, values in the right columns,
  const pairs=[];for(let i=colIdx('V');i<=colIdx('BI');i+=2)if(r[i])pairs.push([r[i],r[i+1]]);
  assert.deepEqual(Object.fromEntries(pairs)['상의 실측 총장 (cm)'],'60','S 줄은 S 값만');assert.equal(Object.fromEntries(pairs)['사용계절'],'가을');
  const m=rows[1],mp={};for(let i=colIdx('V');i<=colIdx('BI');i+=2)if(m[i])mp[m[i]]=m[i+1];assert.equal(mp['상의 실측 총장 (cm)'],'62','M 줄은 M 값');
- assert.deepEqual([at('BJ'),at('BK'),at('BL'),at('BM'),at('BN')],['29000','','39000','3','']);
+ assert.deepEqual([at('BJ'),at('BK'),at('BL'),at('BM'),at('BN')],['29000','','39000','3','2']);
  assert.deepEqual([at('BQ'),at('BR'),at('BS'),at('BT')],['N','Y','N','N']);assert.match(at('BU'),/^bulk00-아이보리-S$/);assert.match(at('BW'),/^\[바코드없음\]/);
  assert.equal(at('BX'),'인증∙신고 등 대상아님');assert.equal(at('CB'),'인증∙신고 등 대상아님');assert.equal(at('CF'),'인증∙신고 등 대상아님');
  assert.equal(at('CK'),'의류');assert.deepEqual(r.slice(colIdx('CL'),colIdx('CL')+9),conv.notices.map(n=>n.value||''));assert.equal(at('CU'),'');
- assert.equal(at('CZ'),'옵션_아이보리.jpg');assert.equal(at('DA'),'');assert.equal(at('DB'),'추가_01.jpg,추가_02.jpg,추가_03.jpg');assert.equal(at('DF'),'상세_01.jpg,상세_02.jpg');
- assert.equal(rows[2][colIdx('M')],'네이비');assert.equal(rows[2][colIdx('CZ')],'옵션_네이비.jpg');
+ assert.equal(at('BN'),'2','출고 리드타임 = 판매자 공통값 출고 소요일');
+ assert.equal(at('CZ'),'bulk00_옵션_아이보리.jpg');assert.equal(at('DA'),'');assert.equal(at('DB'),'bulk00_추가_01.jpg,bulk00_추가_02.jpg,bulk00_추가_03.jpg');assert.equal(at('DF'),'bulk00_상세_01.jpg,bulk00_상세_02.jpg');
+ assert.equal(rows[2][colIdx('M')],'네이비');assert.equal(rows[2][colIdx('CZ')],'bulk00_옵션_네이비.jpg','다른 색도 이 상품 코드');
  for(const l of ['DG','DM','DN','DU'])assert.equal(at(l),'',`${l} 비움`);
  const tsv=bulkTsv(rows);assert.equal(tsv.split('\n').filter(Boolean).length,4);assert.ok(tsv.split('\n')[0].split('\t').length===125);assert.doesNotMatch(tsv.replace(/\t/g,''),/\r/);
  assert.deepEqual(bulkMissing(rows),[]);
  const noCat=bulkRows(buildListing(b,[],FAKE_SELLER),toCoupang(buildListing(b,[],FAKE_SELLER),{name:'여성 니트'}),{});
  assert.deepEqual(bulkMissing(noCat),['카테고리','판매가격','재고수량']);
+ const noLead=buildListing(a,[b],sellerForListing({...FAKE_SELLER,leadDays:''}));assert.ok(bulkMissing(bulkRows(noLead,toCoupang(noLead,{name:'여성 가디건'},{category:cat}),{category:cat,categoryData:CATS})).some(m=>/출고리드타임/.test(m)));
 });

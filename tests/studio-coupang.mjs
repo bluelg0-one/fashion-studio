@@ -73,7 +73,7 @@ try{
  const fill=async(l,v)=>seller.getByLabel(l,{exact:true}).fill(v);
  await fill('제조자·수입자 표기','테스트 제조사');await fill('품질보증기준','관련 법 및 소비자분쟁해결 기준에 따름');await fill('A/S 책임자와 전화번호','테스트 담당 010-0000-0000');
  await fill('출고지 이름','테스트 출고지');await fill('반품지 이름','테스트 반품지');await seller.getByLabel('배송비 방식').selectOption('free');
- await fill('반품 배송비(편도, 원)','1000');await fill('교환 배송비(왕복, 원)','2000');await fill('배송·교환 안내 문구','테스트 안내 문구입니다.');
+ await fill('출고 소요일(주문~출고, 일)','2');await fill('반품 배송비(편도, 원)','1000');await fill('교환 배송비(왕복, 원)','2000');await fill('배송·교환 안내 문구','테스트 안내 문구입니다.');
  assert.match(await seller.locator('summary').innerText(),/입력 완료/);
  await page.waitForFunction(()=>/자동 저장됨/.test(document.querySelector('.save-state')?.textContent||''));
  await page.reload();await idle();
@@ -132,14 +132,16 @@ try{
  const zip=await JSZip.loadAsync(await readFile(await dl.path()));
  const files=Object.keys(zip.files).filter(f=>!zip.files[f].dir);const root=files[0].split('/')[0];
  const rel=files.map(f=>f.slice(root.length+1));
- for(const f of ['01_대표/대표.jpg','WING_입력정리.txt','옵션표.csv','검사결과.txt','listing.json','coupang.json','04_상세/상세.html'])assert.ok(rel.includes(f),`ZIP에 ${f}`);
+ const code=rel.find(f=>f.startsWith('01_대표/')).match(/^01_대표\/([a-z0-9-]{1,6})_대표\.jpg$/)?.[1];assert.ok(code,'대표 파일 이름 앞에 상품 코드');
+ assert.ok(rel.filter(f=>/^0[1-4]_.*\.jpg$/.test(f)).every(f=>f.split('/')[1].startsWith(code+'_')),'모든 이미지 파일 이름 앞에 상품 코드');
+ for(const f of [`01_대표/${code}_대표.jpg`,'WING_입력정리.txt','옵션표.csv','검사결과.txt','listing.json','coupang.json','04_상세/상세.html'])assert.ok(rel.includes(f),`ZIP에 ${f}`);
  const extraFiles=rel.filter(f=>f.startsWith('02_추가/')),optFiles=rel.filter(f=>f.startsWith('03_옵션이미지/')),detailFiles=rel.filter(f=>/^04_상세\/.*\.jpg$/.test(f));
  assert.equal(extraFiles.length,extras.length);assert.ok(extraFiles.length<=9);assert.equal(optFiles.length,2,'옵션 이미지 2색');assert.ok(detailFiles.length>=1);
  const b64=async f=>(await zip.file(`${root}/${f}`).async('base64'));
  const info=await page.evaluate(async list=>{const out=[];for(const [f,b,ai] of list){const im=new Image();im.src='data:image/jpeg;base64,'+b;await im.decode();const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext('2d');g.drawImage(im,0,0);
    const px=(x,y)=>{const d=g.getImageData(x,y,1,1).data;return (d[0]+d[1]+d[2])/3;};const W=c.width,H=c.height;
    out.push({f,w:W,h:H,bytes:Math.round(b.length*3/4),corners:[px(2,2),px(W-3,2),px(2,H-3),px(W-3,H-3)],label:ai?px(W-20,H-12)<250||px(W-60,H-20)<250:null});}return out;},
-  await Promise.all([['01_대표/대표.jpg'],...extraFiles.map(f=>[f]),...detailFiles.map(f=>[f])].map(async([f])=>[f,await b64(f),false])));
+  await Promise.all([[`01_대표/${code}_대표.jpg`],...extraFiles.map(f=>[f]),...detailFiles.map(f=>[f])].map(async([f])=>[f,await b64(f),false])));
  const main=info[0];assert.equal(main.w,1000);assert.equal(main.h,1000);assert.ok(main.bytes<=2*1048576);assert.ok(main.corners.every(v=>v>=245),`대표 모서리 ${main.corners}`);
  for(const x of info.filter(x=>x.f.startsWith('02_')))assert.ok(x.w===1000&&x.h===1000&&x.bytes<=2*1048576,x.f);
  for(const x of info.filter(x=>x.f.startsWith('04_')))assert.ok(x.w===780&&x.h<=5000&&x.bytes<=10*1048576,`${x.f} ${x.w}x${x.h} ${x.bytes}`);
@@ -157,12 +159,12 @@ try{
  const pos=['1. 카테고리','2. 노출상품명','6. ','11. 검색필터','14. '].map(s=>sheet.indexOf(s));assert.ok(pos.every((p,i)=>p>=0&&(i===0||p>pos[i-1])),'정리표 순서');
  const draft=JSON.parse(await zip.file(`${root}/coupang.json`).async('string'));assert.equal(draft.requested,false);
  const all=(await Promise.all(files.filter(f=>/\.(txt|json|csv|html)$/.test(f)).map(f=>zip.file(f).async('string')))).join('\n');
- {const left=all.replace(/data:[a-z/+]+;base64,[A-Za-z0-9+/=]+/g,'').replace(/010-0000-0000/g,'').match(/(^|[^0-9])0\d{1,2}-?\d{3,4}-?\d{4}([^0-9]|$)/);assert.equal(left,null,'가짜 번호 외 전화번호 없음: '+left?.[0]);}
+ {const left=all.replace(/data:[a-z/+]+;base64,[A-Za-z0-9+/=]+/g,'').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,'').replace(/010-0000-0000/g,'').match(/(^|[^0-9])0\d{1,2}-?\d{3,4}-?\d{4}([^0-9]|$)/);assert.equal(left,null,'가짜 번호 외 전화번호 없음: '+left?.[0]);}
  assert.match(await zip.file(`${root}/검사결과.txt`).async('string'),/5개 모두 확인/);
  // 025 WING 일괄등록 붙여넣기 줄: ZIP 안 TSV와 화면 복사가 같고, 옵션 수만큼 줄·줄마다 125칸, 이미지 이름이 ZIP 파일과 같음
  const tsv=await zip.file(`${root}/WING_일괄등록_붙여넣기.tsv`).async('string'),lines=tsv.split('\n').filter(Boolean);
  assert.equal(lines.length,2,'2색 × FREE = 2줄');assert.ok(lines.every(l=>l.split('\t').length===125));
- const c0=lines[0].split('\t');assert.match(c0[0],/^\[79393\] 패션의류잡화>여성패션>여성의류>가디건/);assert.equal(c0[61],'39000');assert.equal(c0[64],'5');
+ const c0=lines[0].split('\t');assert.match(c0[0],/^\[79393\] 패션의류잡화>여성패션>여성의류>가디건/);assert.equal(c0[61],'39000');assert.equal(c0[64],'5');assert.equal(c0[65],'2','출고 리드타임 = 출고 소요일');assert.ok(c0[103].startsWith(code+'_'));
  assert.ok(rel.includes(`03_옵션이미지/${c0[103]}`),`옵션 이미지 이름 ${c0[103]}`);
  for(const f of c0[105].split(','))assert.ok(rel.includes(`02_추가/${f}`),f);for(const f of c0[109].split(','))assert.ok(rel.includes(`04_상세/${f}`),f);
  await cp.getByRole('button',{name:'일괄등록 붙여넣기 복사'}).click();

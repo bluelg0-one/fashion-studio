@@ -127,3 +127,4 @@
 .cp-cat-results{list-style:none;padding:0;margin:4px 0;display:grid;gap:4px;max-height:260px;overflow:auto}
 .cp-cat-results button{width:100%;text-align:left;padding:6px 8px}
 .cp-cat-results small{color:#777}
+.cp-red-btn{border-color:#b3261e!important;color:#b3261e!important}

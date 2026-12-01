@@ -170,8 +170,8 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
         <p className="slot-note">WING에서 이 카테고리의 일괄등록 양식(엑셀)을 받아 <b>5행 A칸</b>을 누르고 붙여 넣으세요. 이미지 칸에는 ZIP 안 파일 이름이 들어가므로, 먼저 WING ‘이미지(파일) 업로드’에 01~04 폴더 사진을 올려야 합니다. 같은 내용이 ZIP 안 <code>WING_일괄등록_붙여넣기.tsv</code>에도 있습니다.</p>
         {!z?<p className="review-note">먼저 위에서 ZIP을 만드세요(이미지 파일 이름·상세 장수가 ZIP 기준입니다).</p>:<>
           {miss.length>0&&<p className="cp-red">비어 있는 필수 칸: {miss.join(', ')}</p>}
-          <p className="slot-note">{rows.length}줄 · 판매 시작·종료일, 출고 리드타임은 비워 둡니다(사장님 입력). 상품상태 ‘새상품’, 성인 N·과세 Y·병행수입 N·해외구매대행 N, 바코드 없음·인증 대상아님 문구가 들어갑니다.</p>
-          <button type="button" aria-label="일괄등록 붙여넣기 복사" onClick={()=>copy('bulk',bulkTsv(rows))}>{copied==='bulk'?'복사됨':'엑셀 붙여넣기 줄 복사'}</button></>}
+          <p className="slot-note">{rows.length}줄 · 판매 시작·종료일은 비워 둡니다(사장님 입력). 출고 리드타임은 판매자 공통값 ‘출고 소요일’. 사진 파일 이름 앞에는 이 상품 코드가 붙습니다(다른 상품 사진과 겹치지 않게). 상품상태 ‘새상품’, 성인 N·과세 Y·병행수입 N·해외구매대행 N, 바코드 없음·인증 대상아님 문구가 들어갑니다.</p>
+          <button type="button" aria-label="일괄등록 붙여넣기 복사" className={miss.length?'cp-red-btn':''} onClick={()=>copy('bulk',bulkTsv(rows))}>{copied==='bulk'?'복사됨':'엑셀 붙여넣기 줄 복사'}</button></>}
       </div>;})()}
     {manual&&<div className="review-note">클립보드 권한이 없어 자동 복사를 못 했습니다. 아래 글자를 선택한 채 Ctrl+C 하세요.<textarea aria-label="직접 복사" readOnly value={manual.text} ref={el=>el&&el.select()}/><button type="button" onClick={()=>setManual(null)}>닫기</button></div>}
     <p className="slot-note">WING 입력 뒤: 임시저장 → 미리보기로 사진·옵션 확인 → 승인요청 → 승인 결과(반려 사유)를 아래 메모 칸에 적기. 브랜드는 ‘{BRAND}’.</p>
