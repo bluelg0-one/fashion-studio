@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync, readdirSync, statSync} from 'node:fs';
+import {join} from 'node:path';
+import {buildListing} from '../src/utils/listing.js';
+import {nameCandidates, nameProblems, tagCandidates, notices, toCoupang, checkCoupang, optionCsv, NEED} from '../src/utils/coupangListing.js';
+import {WING_ORDER, BRAND} from '../src/utils/coupangRules.js';
+// 022 쿠팡 등록 묶음(계산만, 쿠팡 API·유료 호출 없음). 판매자 공통값은 가짜 값만 씁니다.
+const FAKE_SELLER={maker:'상세페이지 참조',warranty:'관련 법 및 소비자분쟁해결기준에 따름',as:'고객센터 010-0000-0000',shipFrom:'출고지(가짜)',returnTo:'반품지(가짜)',shipMode:'paid',shipFee:1000,returnFee:1000,exchangeFee:2000,guide:'교환·반품 안내(가짜)'};
+const product=(id,color,{sizes=['S','M'],extra={}}={})=>({id,name:`니트 ${color}`,data:{garment:'long-top',texts:{colorName:color,material:'',care:'',intro:''},
+ sizeRows:{'long-top':sizes.map(s=>({size:s,chest:'50',length:'60'}))},slots:{hero:{id:'hero',image:'data:image/png;base64,H'},back:{id:'back',image:'data:image/png;base64,B'}},...extra}});
+test('022 buildListing: 2 colours × 2 sizes → 4 variants; empty values stay empty (no invented material/origin/price)',()=>{
+ const a=product('p-aaaaaa1','아이보리',{extra:{coupang:{prices:{'p-aaaaaa1|S':{price:'29,000',stock:'5'}}}}}),b=product('p-bbbbbb2','네이비');
+ const L=buildListing(a,[a,b],{});
+ assert.equal(L.variants.length,4);assert.deepEqual(L.colors.map(c=>c.name),['아이보리','네이비'],'지금 상품 먼저');
+ assert.equal(L.variants[0].price.KRW,29000);assert.equal(L.variants[0].stock,5);assert.equal(L.variants[1].price.KRW,null,'빈 가격은 null');
+ assert.equal(L.material,'');assert.equal(L.origin,'');assert.equal(L.madeAt,'');assert.equal(L.seller.maker,undefined);
+ assert.equal(L.variants[0].sku,'aaaaaa-아이보리-S');
+ assert.deepEqual(L.images.extra.map(e=>e.slot),['back','hero'],'후면 → 다른 색 정면');
+ const noSize=buildListing(product('p-c','블랙',{sizes:[]}),[],{});assert.deepEqual(noSize.sizes,['FREE']);assert.equal(noSize.assumedFree.length,1);
+});
+test('022 extra photos: back → details (fixed order) → other colours → AI model cuts; max 9, AI flagged; main is never an AI cut',()=>{
+ const slots={hero:{id:'hero',image:'h'},back:{id:'back',image:'b'}};
+ for(const d of ['cuff','neckline','hem','fabric','placket'])slots['d-'+d]={id:'d-'+d,image:'x',derived:{from:'hero',detail:d}};
+ const a={id:'p1',data:{garment:'long-top',texts:{colorName:'아이보리'},slots,modelCuts:[{id:'m1',src:'s',enabled:true},{id:'m2',src:'s',enabled:false},{id:'m3',src:'s',enabled:true}]}};
+ const others=['네이비','블랙','그레이'].map((c,i)=>({id:'q'+i,data:{texts:{colorName:c},slots:{hero:{image:'h'}}}}));
+ const L=buildListing(a,[a,...others],{});
+ assert.deepEqual(L.images.extra.map(e=>e.detail||e.color||e.slot),['back','neckline','fabric','placket','hem','cuff','그레이','네이비','블랙']);
+ assert.equal(L.images.cut,2,'AI 모델 컷 2장이 9장을 넘어 빠짐');assert.equal(L.images.main.slot,'hero');
+ const few=buildListing({...a,data:{...a.data,slots:{hero:slots.hero}}},[],{});assert.deepEqual(few.images.extra.map(e=>e.ai),[true,true]);
+});
+test('022 name candidates: 3 rules, always 여성, no brand/colour/size words, no duplicates; forbidden words of each kind are caught; 100 chars',()=>{
+ const parts={fit:'루즈핏',neck:'라운드넥',material:'울',item:'가디건',length:'긴팔',season:'가을 가디건'};
+ const n=nameCandidates(parts,{colors:['아이보리']});
+ assert.equal(n.length,3);assert.ok(n.every(x=>x.startsWith('여성 ')));assert.equal(n[0],'여성 루즈핏 라운드넥 울 가디건 긴팔 가을','중복 단어 제거');
+ assert.deepEqual(nameCandidates({...parts,fit:'블랙 FREE'},{colors:[]})[0].split(' ').filter(w=>['블랙','FREE'].includes(w)),[],'색·사이즈 단어 제거');
+ for(const [bad,why] of [['여성 가디건 무료배송',/홍보/],['여성 인생템 가디건',/과장/],['여성 가디건 ★',/기호/],['여성 셀린느스타일 가디건',/스타일/],['여성 아이보리 가디건',/색 이름/],['여성 가디건 55',/사이즈/]])
+  assert.ok(nameProblems(bad,{colors:['아이보리']}).some(p=>p.level==='red'&&why.test(p.reason)),bad);
+ assert.ok(nameProblems('가'.repeat(101)).some(p=>p.level==='red'&&/100자/.test(p.reason)));
+ assert.ok(nameProblems('여성 '+'가'.repeat(50)).some(p=>p.level==='yellow'));assert.deepEqual(nameProblems('여성 루즈핏 가디건'),[]);
+});
+test('022 search tags: dictionary + parts, ≤20 chars, allowed symbols only, words already in the name are dropped, no promo words',()=>{
+ const L={titleParts:{item:'가디건',season:'가을 출근',fit:'루즈핏',material:'울'}};
+ const t=tagCandidates(L,'여성 루즈핏 가디건 카디건');
+ assert.ok(t.includes('니트가디건')&&t.includes('가을가디건')&&t.includes('출근룩'));assert.ok(!t.includes('카디건'),'상품명에 있는 단어 제외');
+ assert.ok(t.every(x=>[...x].length<=20&&!/[★~ ]/.test(x)));
+ assert.ok(!tagCandidates({titleParts:{item:'가디건',fit:'특가'}},'').some(x=>x.includes('특가')),'금지어 제외');
+});
+test('022 notices: 9 items mapped from inputs/seller; empty ones are null (사장님 입력 필요), never defaulted',()=>{
+ const L=buildListing(product('p1','아이보리'),[],{maker:'상세페이지 참조'});
+ const ns=notices(L);assert.equal(ns.length,9);
+ const by=Object.fromEntries(ns.map(n=>[n.key,n.value]));
+ assert.equal(by.color,'아이보리');assert.equal(by.size,'S, M (상세페이지 실측 참조)');assert.equal(by.maker,'상세페이지 참조');
+ for(const k of ['material','origin','care','madeAt','warranty','as'])assert.equal(by[k],null,k);
+ assert.equal(NEED,'사장님 입력 필요');
+});
+test('022 checkCoupang: each red and yellow rule fires at least once; a complete listing passes red',()=>{
+ const bare=product('p1','',{sizes:[],extra:{texts:{colorName:''}}});
+ const L=buildListing(bare,[{...product('p2',''),data:{...product('p2','').data,texts:{colorName:''},modelCuts:[]}}],{});
+ const conv=toCoupang(L,{name:'여성 가디건 무료배송',tags:Array.from({length:21},(_,i)=>'태그'+i)});
+ const c=checkCoupang(L,conv,{main:{isAi:true,width:900,height:1000,bytes:3e6,type:'image/png',cornerWhite:false,fill:.5},hangerMode:'keep',hangerResidueFail:true,wingDoneAt:Date.UTC(2026,10,30)});
+ const keys=lvl=>new Set(c.filter(x=>x.level===lvl).map(x=>x.key));
+ for(const k of ['main','name','category','options','notices','tags','seller'])assert.ok(keys('red').has(k),'빨강 '+k);
+ for(const k of ['fill','hanger','photos','guide','size','done'])assert.ok(keys('yellow').has(k),'노랑 '+k);
+ assert.ok(c.some(x=>/판매가가 비었습니다 — 옵션표 '판매가' 칸/.test(x.message)),'어디서 고치는지 포함');
+ const ok=product('p-okokok','아이보리',{extra:{coupang:{categoryPath:'여성패션 > 니트',origin:'(사장님 입력)',madeAt:'2026-10',prices:{'p-okokok|S':{price:29000,stock:3},'p-okokok|M':{price:29000,stock:3}}},texts:{colorName:'아이보리',material:'(입력값)',care:'(입력값)'}}});
+ const L2=buildListing(ok,[],FAKE_SELLER),c2=checkCoupang(L2,toCoupang(L2,{name:'여성 루즈핏 가디건',tags:['니트가디건']}),{main:{isAi:false,width:1000,height:1000,bytes:3e5,type:'image/jpeg',cornerWhite:true,fill:.85}});
+ assert.deepEqual(c2.filter(x=>x.level==='red'),[],JSON.stringify(c2));
+ assert.ok(c2.some(x=>x.key==='photos'&&x.level==='yellow'),'추가 이미지 1장 → 노랑');
+});
+test('022 WING sheet + coupangDraft: WING_ORDER rows, brand fixed, empty rows marked; draft has requested:false and no key/vendor fields',()=>{
+ const L=buildListing(product('p1','아이보리'),[],FAKE_SELLER),conv=toCoupang(L,{name:'여성 가디건',tags:['니트가디건']});
+ assert.deepEqual(conv.sheet.map(r=>r.key),WING_ORDER);assert.equal(conv.sheet.find(r=>r.key==='brand').value,BRAND);
+ assert.equal(conv.sheet.find(r=>r.key==='category').need,true);assert.equal(conv.sheet.find(r=>r.key==='options').need,true,'가격 없으면 옵션 행 비활성');
+ const d=conv.coupangDraft;assert.equal(d.requested,false);assert.equal(d.brand,'브랜드 없음');
+ const text=JSON.stringify(d);for(const k of ['vendorId','accessKey','secretKey','vendorUserId','vendorPath'])assert.ok(!text.includes(k),k);
+ assert.ok(optionCsv(conv.optionRows).startsWith('﻿색상,사이즈'),'CSV BOM');
+});
+test('022 public repo guard: only the fake phone 010-0000-0000 appears in code/tests (no real numbers, keys)',()=>{
+ const files=[];const walk=d=>{for(const f of readdirSync(d)){const p=join(d,f);if(statSync(p).isDirectory()){if(!/node_modules|dist|iopaint/.test(p))walk(p);}else if(/\.(m?js|jsx)$/.test(f))files.push(p);}};
+ for(const d of ['src','server','tests','api'])walk(d);
+ const bad=[];for(const f of files){const t=readFileSync(f,'utf8');for(const m of t.matchAll(/0\d{1,2}-\d{3,4}-\d{4}/g))if(m[0]!=='010-0000-0000')bad.push(`${f}: ${m[0]}`);}
+ assert.deepEqual(bad,[],'실제 전화번호 형식 금지');
+});
