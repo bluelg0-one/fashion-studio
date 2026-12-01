@@ -35,6 +35,7 @@ import ChannelExportPanel from './ChannelExportPanel.jsx';
 import {THEME_LIST, themeOf, renderThemed, themedHtml, NEW_PRODUCT_THEME, layoutOf} from '../utils/detailThemes.js';
 import ModelCutStudio from './ModelCutStudio.jsx';
 import ModelCutList from './ModelCutList.jsx';
+import SellerProfilePanel,{useSellerProfile} from './SellerProfilePanel.jsx';
 import {colorChoice, colorMembers, colorSuggestions, linkColor, unlinkColor} from '../utils/colorChoice.js';
 import {defaultInstagram} from '../utils/instagramExport.js';
 import {COST, Cost} from './Cost.jsx';
@@ -91,6 +92,7 @@ function migrateSlots(saved) {
 // view(017, 옷걸이 v2): 'retouch'(원본 보정) | 'modelcut'(모델컷) | 'page'(상세페이지). 한 컴포넌트가 상태를 들고 있어 탭을 옮겨도 상품·작업이 유지됩니다. ?v1은 'all'.
 export default function AutoStudio({view='all'}) {
   const show=part=>!HANGER_V2||view==='all'||view===part;
+  const sellerState=useSellerProfile();   // 022 판매자 공통값(쿠팡 묶음)
   const [ready,setReady]=useState(null),[credits,setCredits]=useState(null),[retouch,setRetouch]=useState(DEFAULT_RETOUCH),[slots,setSlots]=useState(initialSlots),[fitEnabled,setFitEnabled]=useState(false);
   const [garment,setGarment]=useState('long-top'),[sizeRows,setSizeRows]=useState({});
   const [texts,setTexts]=useState(defaultTexts),[shopee,setShopee]=useState(defaultShopee),[instagram,setInstagram]=useState(defaultInstagram),[docTheme,setDocTheme]=useState('basic');
@@ -1050,6 +1052,7 @@ export default function AutoStudio({view='all'}) {
       {show('retouch')&&<DriveImportPanel ready={ready} busy={busy} task={task} setStep={setStep} deps={importDeps} onFinished={importFinished} openProduct={id=>switchProduct(id)} onAutoFix={ids=>setAutoRequest({ids,at:Date.now()})}/>}
       <span className="save-state" aria-live="polite">{{saving:'저장 중…',pending:'저장 대기',saved:'자동 저장됨',error:'저장 안 됨'}[saveState]||''}</span>
     </section>
+    {HANGER_V2&&<SellerProfilePanel {...sellerState}/>}
     {show('retouch')&&<AutoFixPanel products={products} busy={busy} setStep={setStep} freeEngines={freeEngines} runAutoJob={runAutoJob} runSaveJob={runSaveJob} approveDetail={approveDetail} openProduct={id=>switchProduct(id)} request={autoRequest}/>}
     {show('retouch')&&<DrivePanel clientId={ready?.googleClientId} productId={productId} localSavedAt={localSavedAt} busy={busy} task={task} setStep={setStep}
       flush={()=>saveNow()} onLoaded={async id=>{clearTimeout(saveTimer.current);await applyProduct(await getProduct(id));setProducts(await listProducts());}}/>}

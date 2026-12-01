@@ -82,3 +82,13 @@ test('022 public repo guard: only the fake phone 010-0000-0000 appears in code/t
  const bad=[];for(const f of files){const t=readFileSync(f,'utf8');for(const m of t.matchAll(/0\d{1,2}-\d{3,4}-\d{4}/g))if(m[0]!=='010-0000-0000')bad.push(`${f}: ${m[0]}`);}
  assert.deepEqual(bad,[],'실제 전화번호 형식 금지');
 });
+import {sellerProblems, sellerForListing, cleanNumber, newerSeller} from '../src/utils/sellerProfile.js';
+test('022-2 seller profile: required fields reported, numbers only, phone format warning, merge newer, numbers converted for the listing',()=>{
+ const empty=sellerProblems({});assert.ok(empty.missing.length>=9);
+ const full=sellerProblems({...FAKE_SELLER});assert.deepEqual(full.missing,[]);assert.deepEqual(full.warn,[]);
+ assert.ok(sellerProblems({...FAKE_SELLER,shipMode:'conditional',freeOver:''}).missing.some(m=>m.key==='freeOver'));
+ assert.ok(sellerProblems({...FAKE_SELLER,as:'고객센터'}).warn.length===1,'전화번호 형식 경고');
+ assert.equal(cleanNumber('3,000원'),'3000');
+ const L=sellerForListing({...FAKE_SELLER,shipFee:'1000',freeOver:''});assert.equal(L.shipFee,1000);assert.equal(L.freeOver,null);assert.equal(L.colorNote,null);
+ assert.equal(newerSeller({at:5,maker:'a'},{at:9,maker:'b'}).maker,'b');assert.equal(newerSeller({at:9,maker:'a'},{at:5,maker:'b'}).maker,'a');
+});
