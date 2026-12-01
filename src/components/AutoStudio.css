@@ -106,3 +106,4 @@
 .cp-preview{display:flex;flex-direction:column;gap:2px;max-height:600px;overflow:auto;border:1px solid #e5e5e5}
 .cp-checks{padding-left:18px}
 .coupang-panel textarea[aria-label="직접 복사"]{width:100%;min-height:80px}
+@media(max-width:600px){.cost{white-space:normal}}
