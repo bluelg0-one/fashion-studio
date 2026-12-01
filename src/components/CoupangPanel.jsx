@@ -3,7 +3,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import {getProduct} from '../utils/productStore.js';
 import {buildListing,photoKey} from '../utils/listing.js';
-import {nameCandidates,nameProblems,tagCandidates,toCoupang,checkCoupang,claimWords,NEED} from '../utils/coupangListing.js';
+import {nameCandidates,nameProblems,tagCandidates,toCoupang,checkCoupang,claimWords,bulkRows,bulkTsv,bulkMissing,NEED} from '../utils/coupangListing.js';
 import {PART_KEYS,PART_CHIPS,MATERIAL_MATCH,LIMITS,ORIGINS,BRAND} from '../utils/coupangRules.js';
 import {sellerForListing,sellerProblems} from '../utils/sellerProfile.js';
 import {renderPhoto,photoInfo,detailImages,coupangZip,themedHtml} from '../utils/coupangPackage.js';
@@ -69,8 +69,8 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
       const photos={main:{src:heroSrc},extra:listing.images.extra.map(e=>({src:srcOf(e),ai:e.ai})).filter(e=>e.src),
         options:listing.colors.filter(x=>x.hasHero).map(x=>({color:x.name,src:x.productId===product.id?heroSrc:srcOf({productId:x.productId,slot:'hero'})})).filter(o=>o.src)};
       const conv2=toCoupang(listing,{name,tags:tagsOn},{extraCount:photos.extra.length,detailCount:parts.length,category:picked});
-      const {blob,fileName}=await coupangZip({name:name||product.name,listing,conv:conv2,checks,confirmText,photos,detail:{parts,html},aiLabel:c.aiLabelOnImage!==false,onProgress:m=>setStep(`쿠팡 묶음 · ${m}`)});
-      downloadBlob(blob,fileName);
+      const {blob,fileName}=await coupangZip({name:name||product.name,listing,conv:conv2,checks,confirmText,photos,detail:{parts,html},aiLabel:c.aiLabelOnImage!==false,category:picked,categoryData:cats,onProgress:m=>setStep(`쿠팡 묶음 · ${m}`)});
+      downloadBlob(blob,fileName);patch({lastZip:{extra:photos.extra.length,detail:parts.length,at:Date.now()}});
       setStep(`쿠팡 등록 묶음 ZIP을 받았습니다 · 상세 이미지 ${parts.length}장${fontsOk?'':' · 테마 글꼴을 받지 못해 기본 글꼴로 그림'}${reds.length?` · 확인 필요 항목 ${reds.length}개 포함`:''}`);
     });
   }
@@ -164,6 +164,15 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
       <td>{r.copy&&<button type="button" aria-label={`복사 ${r.label}`} disabled={r.need} onClick={()=>copy(r.key,r.value)}>{copied===r.key?'복사됨':'복사'}</button>}</td></tr>)}
       <tr><th>고시정보 항목별</th><td colSpan={2}>{conv.notices.map(n=><button key={n.key} type="button" aria-label={`복사 고시 ${n.label}`} disabled={!n.value} onClick={()=>copy('n-'+n.key,n.value)}>{copied==='n-'+n.key?'복사됨':n.label}</button>)}</td></tr>
     </tbody></table>
+    <h3>⑭ WING 일괄등록 엑셀 <small>옵션 하나당 한 줄 · 양식 5행 A칸에 붙여 넣기</small></h3>
+    {(()=>{const z=c.lastZip,rows=z?bulkRows(listing,conv,{category:picked,categoryData:cats,extraCount:z.extra,detailCount:z.detail}):[],miss=z?bulkMissing(rows):[];
+      return <div className="cp-bulk" aria-label="WING 일괄등록">
+        <p className="slot-note">WING에서 이 카테고리의 일괄등록 양식(엑셀)을 받아 <b>5행 A칸</b>을 누르고 붙여 넣으세요. 이미지 칸에는 ZIP 안 파일 이름이 들어가므로, 먼저 WING ‘이미지(파일) 업로드’에 01~04 폴더 사진을 올려야 합니다. 같은 내용이 ZIP 안 <code>WING_일괄등록_붙여넣기.tsv</code>에도 있습니다.</p>
+        {!z?<p className="review-note">먼저 위에서 ZIP을 만드세요(이미지 파일 이름·상세 장수가 ZIP 기준입니다).</p>:<>
+          {miss.length>0&&<p className="cp-red">비어 있는 필수 칸: {miss.join(', ')}</p>}
+          <p className="slot-note">{rows.length}줄 · 판매 시작·종료일, 출고 리드타임은 비워 둡니다(사장님 입력). 상품상태 ‘새상품’, 성인 N·과세 Y·병행수입 N·해외구매대행 N, 바코드 없음·인증 대상아님 문구가 들어갑니다.</p>
+          <button type="button" aria-label="일괄등록 붙여넣기 복사" onClick={()=>copy('bulk',bulkTsv(rows))}>{copied==='bulk'?'복사됨':'엑셀 붙여넣기 줄 복사'}</button></>}
+      </div>;})()}
     {manual&&<div className="review-note">클립보드 권한이 없어 자동 복사를 못 했습니다. 아래 글자를 선택한 채 Ctrl+C 하세요.<textarea aria-label="직접 복사" readOnly value={manual.text} ref={el=>el&&el.select()}/><button type="button" onClick={()=>setManual(null)}>닫기</button></div>}
     <p className="slot-note">WING 입력 뒤: 임시저장 → 미리보기로 사진·옵션 확인 → 승인요청 → 승인 결과(반려 사유)를 아래 메모 칸에 적기. 브랜드는 ‘{BRAND}’.</p>
     <label>메모(승인 결과·반려 사유)<textarea aria-label="쿠팡 메모" maxLength={1000} value={c.memo||''} onChange={e=>patch({memo:e.target.value})}/></label>

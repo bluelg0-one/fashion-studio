@@ -159,6 +159,14 @@ try{
  const all=(await Promise.all(files.filter(f=>/\.(txt|json|csv|html)$/.test(f)).map(f=>zip.file(f).async('string')))).join('\n');
  {const left=all.replace(/data:[a-z/+]+;base64,[A-Za-z0-9+/=]+/g,'').replace(/010-0000-0000/g,'').match(/(^|[^0-9])0\d{1,2}-?\d{3,4}-?\d{4}([^0-9]|$)/);assert.equal(left,null,'가짜 번호 외 전화번호 없음: '+left?.[0]);}
  assert.match(await zip.file(`${root}/검사결과.txt`).async('string'),/5개 모두 확인/);
+ // 025 WING 일괄등록 붙여넣기 줄: ZIP 안 TSV와 화면 복사가 같고, 옵션 수만큼 줄·줄마다 125칸, 이미지 이름이 ZIP 파일과 같음
+ const tsv=await zip.file(`${root}/WING_일괄등록_붙여넣기.tsv`).async('string'),lines=tsv.split('\n').filter(Boolean);
+ assert.equal(lines.length,2,'2색 × FREE = 2줄');assert.ok(lines.every(l=>l.split('\t').length===125));
+ const c0=lines[0].split('\t');assert.match(c0[0],/^\[79393\] 패션의류잡화>여성패션>여성의류>가디건/);assert.equal(c0[61],'39000');assert.equal(c0[64],'5');
+ assert.ok(rel.includes(`03_옵션이미지/${c0[103]}`),`옵션 이미지 이름 ${c0[103]}`);
+ for(const f of c0[105].split(','))assert.ok(rel.includes(`02_추가/${f}`),f);for(const f of c0[109].split(','))assert.ok(rel.includes(`04_상세/${f}`),f);
+ await cp.getByRole('button',{name:'일괄등록 붙여넣기 복사'}).click();
+ assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),tsv,'화면 복사 = ZIP 안 TSV');
  if(process.env.SAVE_SHOT)await cp.screenshot({path:process.env.SAVE_SHOT});
  // ── 완료 기록 ──
  await done.click();assert.match(await cp.innerText(),/WING 입력 완료로 기록된 상품입니다/);

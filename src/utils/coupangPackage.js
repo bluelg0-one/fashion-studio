@@ -5,7 +5,7 @@ import { loadImage } from './studioImages.js'
 import { CHANNELS, DEFAULT_MARGIN } from './channelSpecs.js'
 import { placeOnWhite, contentBox, safeName } from './channelExport.js'
 import { renderThemed, themedHtml } from './detailThemes.js'
-import { optionCsv, checkText } from './coupangListing.js'
+import { optionCsv, checkText, optionImageName, bulkRows, bulkTsv } from './coupangListing.js'
 import { photoKey } from './listing.js'
 
 export const COUPANG = CHANNELS.find(c => c.id === 'coupang')
@@ -69,15 +69,17 @@ export function sheetText(sheet, { need = 0 } = {}) {
     '', 'WING 입력 뒤: 임시저장 → 미리보기로 사진·옵션 확인 → 승인요청 → 승인 결과(반려 사유)를 앱 메모 칸에 적기'].filter((l, i) => l !== '' || i > 0).join('\n')
 }
 // photos = {main:{src}, extra:[{src, ai}], options:[{color, src}]} · detail = {parts, html}
-export async function coupangZip({ name, listing, conv, checks, confirmText, photos, detail, aiLabel = true, onProgress = () => {} }) {
+export async function coupangZip({ name, listing, conv, checks, confirmText, photos, detail, aiLabel = true, category = null, categoryData = null, onProgress = () => {} }) {
   const zip = new JSZip(), root = zip.folder(safeName(name)), need = conv.sheet.filter(r => r.need).length + checks.filter(c => c.level === 'red').length
   onProgress('대표 이미지'); const main = await renderPhoto(photos.main.src); root.file('01_대표/대표.jpg', main.blob)
   for (let i = 0; i < photos.extra.length; i++) { onProgress(`추가 이미지 ${i + 1}/${photos.extra.length}`); const e = photos.extra[i]; root.file(`02_추가/추가_${pad(i + 1)}.jpg`, (await renderPhoto(e.src, { ai: e.ai, aiLabel })).blob) }
-  for (const o of photos.options) { onProgress(`옵션 이미지 ${o.color}`); root.file(`03_옵션이미지/옵션_${safeName(o.color || '색')}.jpg`, (await renderPhoto(o.src)).blob) }
+  for (const o of photos.options) { onProgress(`옵션 이미지 ${o.color}`); root.file(`03_옵션이미지/${optionImageName(o.color)}`, (await renderPhoto(o.src)).blob) }
   detail.parts.forEach((p, i) => root.file(`04_상세/상세_${pad(i + 1)}.jpg`, p.blob))
   if (detail.html) root.file('04_상세/상세.html', detail.html)
   root.file('WING_입력정리.txt', sheetText(conv.sheet, { need }))
   root.file('옵션표.csv', optionCsv(conv.optionRows))
+  // 025 WING 일괄등록 양식 5행 A칸에 붙여 넣을 줄(옵션 하나당 한 줄, 탭 구분)
+  root.file('WING_일괄등록_붙여넣기.tsv', bulkTsv(bulkRows(listing, conv, { category, categoryData, extraCount: photos.extra.length, detailCount: detail.parts.length })))
   root.file('검사결과.txt', [`만든 시각: ${new Date().toLocaleString('ko-KR')}`, '', checkText(checks), '', confirmText].join('\n'))
   root.file('listing.json', JSON.stringify({ ...listing, images: { ...listing.images, extra: listing.images.extra.map(e => ({ ...e, key: photoKey(e) })) } }, null, 2))
   root.file('coupang.json', JSON.stringify(conv.coupangDraft, null, 2))
