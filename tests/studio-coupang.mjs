@@ -150,6 +150,7 @@ try{
  const all=(await Promise.all(files.filter(f=>/\.(txt|json|csv|html)$/.test(f)).map(f=>zip.file(f).async('string')))).join('\n');
  {const left=all.replace(/data:[a-z/+]+;base64,[A-Za-z0-9+/=]+/g,'').replace(/010-0000-0000/g,'').match(/(^|[^0-9])0\d{1,2}-?\d{3,4}-?\d{4}([^0-9]|$)/);assert.equal(left,null,'가짜 번호 외 전화번호 없음: '+left?.[0]);}
  assert.match(await zip.file(`${root}/검사결과.txt`).async('string'),/5개 모두 확인/);
+ if(process.env.SAVE_SHOT)await cp.screenshot({path:process.env.SAVE_SHOT});
  // ── 완료 기록 ──
  await done.click();assert.match(await cp.innerText(),/WING 입력 완료로 기록된 상품입니다/);
  // 패널 동작 중 서버·외부 요청: API·쿠팡 0건(글꼴 파일만 허용)
