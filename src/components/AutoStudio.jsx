@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import './AutoStudio.css';
 import {checkProduct, retryPlan, qaCsv, QA_STATUS_LABEL} from '../utils/qaCheck.js';
 import {cutoutBounds, planDetails, garmentFrame, detailSlotId, detailIds, DETAIL_LABELS, DETAIL_MIN_SIDE} from '../utils/detailCrops.js';
@@ -975,6 +975,9 @@ export default function AutoStudio({view='all'}) {
     const colors=layout?await colorChoice({id:productId,group,name:productName,colorName:texts.colorName,image:slots.hero?.image},colorStore):[];
     return documentBlocks({slots,fitEnabled,texts,garment,rows,layout,colors,name:productName,modelCuts});
   };
+  // 023 인스타 색상 카드: 상세페이지 COLOR CHOICE와 같은 값(같은 옷 다른 색상 정면, 긴 변 720px)
+  const igGroup=products.find(p=>p.id===productId)?.colorGroup||null;
+  const igColors=useCallback(()=>colorChoice({id:productId,group:igGroup,name:productName,colorName:texts.colorName,image:slots.hero?.image},colorStore),[productId,igGroup,productName,texts.colorName,slots.hero?.image]);
   // 022 쿠팡형 상세(두손 베이직 구성 + POINT·배송 안내). 상세페이지 탭의 테마 선택과 상관없이 쿠팡 묶음에만 씁니다.
   const coupangBlocks=async(point,noticeRows)=>{
     const layout=layoutOf('dooson'),group=products.find(p=>p.id===productId)?.colorGroup||null;
@@ -1175,7 +1178,7 @@ export default function AutoStudio({view='all'}) {
         <label>치수 안내 문구<textarea maxLength={1500} value={texts.sizeNote} onChange={e=>setText('sizeNote',e.target.value)}/></label>
       </section>
       <ShopeePanel logCost={logCost} shopee={shopee} setShopee={setShopee} slots={slots} fitEnabled={fitEnabled} garment={garment} rows={rows} texts={texts} ready={ready} task={task} setStep={setStep} api={api} productName={productName}/>
-      <InstagramPanel instagram={instagram} setInstagram={setInstagram} slots={slots} fitEnabled={fitEnabled} rows={rows} texts={texts} task={task} setStep={setStep} productName={productName}/>
+      <InstagramPanel instagram={instagram} setInstagram={setInstagram} slots={slots} fitEnabled={fitEnabled} rows={rows} texts={texts} task={task} setStep={setStep} productName={productName} modelCuts={modelCuts} garment={garment} loadColors={igColors}/>
       <ChannelExportPanel slots={slots} fitEnabled={fitEnabled} task={task} setStep={setStep} productName={productName}/>
       {HANGER_V2&&productId&&<CoupangPanel product={{id:productId,name:productName,data:{...snapshot(),instagram}}} coupang={coupang} setCoupang={setCoupang} seller={sellerState.seller} products={products} busy={busy} task={task} setStep={setStep} detailBlocks={coupangBlocks} onGoto={gotoField}/>}</>}
     </fieldset>{show('page')&&<aside className="studio-preview"><h2>완성 상세페이지</h2><p>편집 후 ‘전체 미리보기’를 누르면 저장되는 이미지와 같은 구성을 확인할 수 있습니다.</p>{pendingCount>0&&<p className="review-note">보정 전 사진 {pendingCount}장이 포함되어 있습니다. 배경 제거가 필요하면 보정을 먼저 실행하세요.</p>}{previewBusy?<p>미리보기를 만들고 있습니다…</p>:preview?<img src={preview} alt="완성 상세페이지 미리보기"/>:<div className="preview-placeholder"><span>01 대표 정면샷</span><span>02 Fit guide · 선택</span><span>03 Detail</span><span>04 Size</span><button disabled={busy||!slots.hero.image} onClick={()=>exportPng(true)}>전체 미리보기</button></div>}</aside>}</div>}
