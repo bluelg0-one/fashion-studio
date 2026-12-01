@@ -92,7 +92,12 @@ try{
  const cp=page.getByLabel('쿠팡 등록 묶음');await cp.scrollIntoViewIfNeeded();
  const net=[];page.on('request',r=>{const u=r.url();if(!/^(data|blob):/.test(u))net.push(u);});
  assert.match(await cp.innerText(),/색상 묶음 1색/);
- await cp.getByLabel('쿠팡 카테고리 경로').fill('여성패션 > 여성의류 > 니트/스웨터 > 카디건');
+ // 024 카테고리: 추천 3개(긴팔 → 티셔츠 긴소매·블라우스·셔츠) · 찾기 · 코드·수수료 자동
+ assert.deepEqual(await cp.getByLabel('카테고리 추천').getByRole('button').allInnerTexts(),['티셔츠>여성 긴소매','여성 블라우스','여성 셔츠(남방)']);
+ await cp.getByLabel('쿠팡 카테고리 찾기').fill('가디건');
+ assert.deepEqual(await cp.getByLabel('카테고리 찾기 결과').getByRole('button').evaluateAll(n=>n.map(e=>e.firstChild.textContent.trim())),['가디건>여성 기본(허리길이)가디건','가디건>여성 롱 가디건','가디건>여성 숏가디건(볼레로)']);
+ await cp.getByLabel('카테고리 찾기 결과').getByRole('button').first().click();
+ assert.equal(await cp.getByLabel('고른 카테고리').innerText(),'패션의류잡화>여성패션>여성의류>가디건>여성 기본(허리길이)가디건 (코드 79393 · 판매 수수료 10.5%)');
  await cp.getByRole('button',{name:'라운드넥',exact:true}).click().catch(()=>{});
  const name=await cp.getByLabel('쿠팡 상품명',{exact:true}).inputValue();assert.match(name,/^여성 /);assert.ok([...name].length<=100);assert.doesNotMatch(name,/네이비|아이보리|FREE/);
  const tagsOn=await cp.getByLabel('검색어').locator('button[aria-pressed=true]').count();assert.ok(tagsOn>0&&tagsOn<=15,`검색어 ${tagsOn}`);
@@ -115,7 +120,8 @@ try{
  await cp.getByLabel('쿠팡 상품명',{exact:true}).fill(name);for(let i=1;i<=5;i++)await cp.getByLabel(`사장님 확인 ${i}`).check();
  // 정리표 순서·복사
  const keys=await cp.getByLabel('WING 입력 정리표').locator('tr[data-key]').evaluateAll(n=>n.map(e=>e.dataset.key));
- assert.deepEqual(keys,['category','displayName','registerName','brand','maker','options','mainImage','extraImages','detail','tags','notices','shipping','returns']);
+ assert.deepEqual(keys,['category','displayName','registerName','brand','maker','options','mainImage','extraImages','detail','tags','searchFilters','notices','shipping','returns']);
+ assert.match(await cp.locator('tr[data-key=searchFilters]').innerText(),/상의 실측 총장 \(cm\): 62[\s\S]*가슴 실측 너비 \(cm\): 56/,'검색필터: 사이즈표 값만');
  await cp.getByRole('button',{name:'복사 노출상품명'}).click();
  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),name);
  assert.equal(await cp.getByRole('button',{name:'복사 노출상품명'}).innerText(),'복사됨');
@@ -148,7 +154,7 @@ try{
  assert.equal(listing.images.main.slot,'hero');
  const csv=await zip.file(`${root}/옵션표.csv`).async('uint8array');assert.deepEqual([...csv.slice(0,3)],[0xEF,0xBB,0xBF],'CSV BOM');
  const sheet=await zip.file(`${root}/WING_입력정리.txt`).async('string');
- const pos=['1. 카테고리','2. 노출상품명','6. ','11. ','13. '].map(s=>sheet.indexOf(s));assert.ok(pos.every((p,i)=>p>=0&&(i===0||p>pos[i-1])),'정리표 순서');
+ const pos=['1. 카테고리','2. 노출상품명','6. ','11. 검색필터','14. '].map(s=>sheet.indexOf(s));assert.ok(pos.every((p,i)=>p>=0&&(i===0||p>pos[i-1])),'정리표 순서');
  const draft=JSON.parse(await zip.file(`${root}/coupang.json`).async('string'));assert.equal(draft.requested,false);
  const all=(await Promise.all(files.filter(f=>/\.(txt|json|csv|html)$/.test(f)).map(f=>zip.file(f).async('string')))).join('\n');
  {const left=all.replace(/data:[a-z/+]+;base64,[A-Za-z0-9+/=]+/g,'').replace(/010-0000-0000/g,'').match(/(^|[^0-9])0\d{1,2}-?\d{3,4}-?\d{4}([^0-9]|$)/);assert.equal(left,null,'가짜 번호 외 전화번호 없음: '+left?.[0]);}
@@ -157,7 +163,7 @@ try{
  // ── 완료 기록 ──
  await done.click();assert.match(await cp.innerText(),/WING 입력 완료로 기록된 상품입니다/);
  // 패널 동작 중 서버·외부 요청: API·쿠팡 0건(글꼴 파일만 허용)
- const bad=net.filter(u=>/\/api\/|coupang/i.test(u));assert.deepEqual(bad,[],'API·쿠팡 요청 없음');
+ const bad=net.filter(u=>/\/api\/|coupang(corp)?\.(com|net)|coupangcorp/i.test(u));assert.deepEqual(bad,[],'API·쿠팡 요청 없음');
  const fonts=net.filter(u=>!/^http:\/\/127\.0\.0\.1/.test(u));
  // ── 390px ──
  await page.setViewportSize({width:390,height:844});await cp.scrollIntoViewIfNeeded();

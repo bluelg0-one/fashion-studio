@@ -9,6 +9,7 @@ import {sellerForListing,sellerProblems} from '../utils/sellerProfile.js';
 import {renderPhoto,photoInfo,detailImages,coupangZip,themedHtml} from '../utils/coupangPackage.js';
 import {downloadBlob} from '../utils/studioImages.js';
 import {Cost} from './Cost.jsx';
+import {loadCategories,searchCategories,categoryCandidates,byCode,fullPath} from '../utils/coupangCategories.js';
 
 const CAT_KEY='coupangCategory.v1';
 const lastCategory=g=>{try{return JSON.parse(localStorage.getItem(CAT_KEY)||'{}')[g]||null;}catch{return null;}};
@@ -24,6 +25,11 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
   // 색상 묶음(019·015 colorGroup)의 다른 상품 데이터
   useEffect(()=>{let off=false;(async()=>{if(!group){setMembers([]);return;}const ids=products.filter(p=>p.colorGroup===group&&p.id!==product.id).map(p=>p.id);const list=[];for(const id of ids){const p=await getProduct(id).catch(()=>null);if(p)list.push(p);}if(!off)setMembers(list);})();return()=>{off=true;};},[group,product.id,products.length]);
   // 카테고리: 같은 옷 종류에서 마지막으로 쓴 값을 기본값으로
+  // 024 카테고리 목록(여성의류 49개, public/coupang-categories-womens.json · 브라우저에서 읽기만)
+  const [cats,setCats]=useState(null),[catErr,setCatErr]=useState(''),[catQ,setCatQ]=useState('');
+  useEffect(()=>{loadCategories().then(setCats).catch(e=>setCatErr(e.message));},[]);
+  const picked=byCode(cats,c.categoryCode);
+  const pickCategory=x=>{const v={categoryPath:fullPath(cats,x.path),categoryCode:x.code};patch(v);rememberCategory(d.garment||'long-top',{path:v.categoryPath,code:v.categoryCode});setCatQ('');};
   useEffect(()=>{if(!c.categoryPath){const last=lastCategory(d.garment||'long-top');if(last?.path)patch({categoryPath:last.path,categoryCode:last.code||''});}},[product.id]);
   const sellerL=sellerForListing(seller),listing=useMemo(()=>buildListing(product,members,sellerL),[product,members,seller]);
   const colors=listing.colors.map(x=>x.name),cands=nameCandidates(listing.titleParts,{colors});
@@ -35,7 +41,7 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
   const heroSrc=d.slots?.hero?.image||d.slots?.hero?.cutout||null;
   // 대표 이미지 규격 검사(1000×1000·JPG·2MB·흰 모서리·80% 차지): 정면이 바뀔 때만 다시 계산(브라우저)
   useEffect(()=>{let off=false;setMainInfo(null);if(!heroSrc)return;renderPhoto(heroSrc).then(r=>photoInfo(r.blob)).then(i=>{if(!off)setMainInfo(i);}).catch(()=>{});return()=>{off=true;};},[heroSrc]);
-  const conv=toCoupang(listing,{name,tags:tagsOn},{extraCount:listing.images.extra.length});
+  const conv=toCoupang(listing,{name,tags:tagsOn},{extraCount:listing.images.extra.length,category:picked});
   const residueFail=(d.qa?.checks||[]).some(x=>x.key==='hanger_residue'&&x.status==='fail');
   const checks=checkCoupang(listing,conv,{main:heroSrc?(mainInfo||{width:1000,height:1000,type:'image/jpeg',bytes:0}):null,hangerMode:d.retouch?.hangerMode,hangerResidueFail:residueFail,wingDoneAt:c.wingDoneAt});
   const reds=checks.filter(x=>x.level==='red'),yellows=checks.filter(x=>x.level==='yellow');
@@ -62,7 +68,7 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
       const html=themedHtml(blocks,d.texts?.headline||product.name||'상세페이지','dooson');
       const photos={main:{src:heroSrc},extra:listing.images.extra.map(e=>({src:srcOf(e),ai:e.ai})).filter(e=>e.src),
         options:listing.colors.filter(x=>x.hasHero).map(x=>({color:x.name,src:x.productId===product.id?heroSrc:srcOf({productId:x.productId,slot:'hero'})})).filter(o=>o.src)};
-      const conv2=toCoupang(listing,{name,tags:tagsOn},{extraCount:photos.extra.length,detailCount:parts.length});
+      const conv2=toCoupang(listing,{name,tags:tagsOn},{extraCount:photos.extra.length,detailCount:parts.length,category:picked});
       const {blob,fileName}=await coupangZip({name:name||product.name,listing,conv:conv2,checks,confirmText,photos,detail:{parts,html},aiLabel:c.aiLabelOnImage!==false,onProgress:m=>setStep(`쿠팡 묶음 · ${m}`)});
       downloadBlob(blob,fileName);
       setStep(`쿠팡 등록 묶음 ZIP을 받았습니다 · 상세 이미지 ${parts.length}장${fontsOk?'':' · 테마 글꼴을 받지 못해 기본 글꼴로 그림'}${reds.length?` · 확인 필요 항목 ${reds.length}개 포함`:''}`);
@@ -82,8 +88,17 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
     {otherMembers.length>0&&<ul className="cp-members">{otherMembers.map(m=><li key={m.id}><label className="check"><input type="checkbox" aria-label={`색상 묶음 포함 ${m.name}`} checked={!excluded.has(m.id)} onChange={e=>patch({excluded:e.target.checked?[...excluded].filter(x=>x!==m.id):[...excluded,m.id]})}/>{m.name}{!m.hero&&<span className="cp-red"> · 정면 최종본 없음</span>}</label></li>)}</ul>}
 
     <h3>② 카테고리 <small>등록 후에는 바꿀 수 없습니다</small></h3>
+    {cats?<div className="cp-category">
+      {picked?<p className="cp-picked" aria-label="고른 카테고리">{fullPath(cats,picked.path)} <small>(코드 {picked.code} · 판매 수수료 {picked.fee}%)</small></p>
+        :c.categoryPath?<p className="cp-red">‘{c.categoryPath}’는 목록에 없는 카테고리입니다 — 아래에서 다시 고르세요</p>:<p className="cp-red">카테고리를 고르세요</p>}
+      <div className="cp-chips" aria-label="카테고리 추천">{categoryCandidates(cats,d.garment||'long-top',listing.titleParts).map(x=><button key={x.code} type="button" className={picked?.code===x.code?'on':''} onClick={()=>pickCategory(x)}>{x.path}</button>)}</div>
+      <label>카테고리 찾기<input aria-label="쿠팡 카테고리 찾기" value={catQ} placeholder="예: 가디건, 원피스, 긴소매" onChange={e=>setCatQ(e.target.value)}/></label>
+      {catQ.trim()&&<ul className="cp-cat-results" aria-label="카테고리 찾기 결과">{searchCategories(cats,catQ).map(x=><li key={x.code}><button type="button" onClick={()=>pickCategory(x)}>{x.path} <small>{x.code} · {x.fee}%</small></button></li>)}
+        {!searchCategories(cats,catQ).length&&<li className="slot-note">찾는 카테고리가 없습니다(여성의류 49개만 들어 있음)</li>}</ul>}
+      <p className="slot-note">쿠팡 WING ‘전체 카테고리 입력정보’(사장님 다운로드 2026-12-01)의 여성의류 {cats.categories.length}개입니다. 구매옵션은 모두 ‘패션의류/잡화 사이즈’·‘색상’입니다.</p>
+    </div>:<>{catErr&&<p className="review-note">카테고리 목록을 읽지 못해 직접 입력합니다 ({catErr})</p>}
     <label>카테고리 경로<input aria-label="쿠팡 카테고리 경로" value={c.categoryPath||''} placeholder="예: 여성패션 > 여성의류 > 니트/스웨터 > 카디건" onChange={e=>{patch({categoryPath:e.target.value});rememberCategory(d.garment||'long-top',{path:e.target.value,code:c.categoryCode||''});}}/></label>
-    <label>카테고리 코드(선택)<input aria-label="쿠팡 카테고리 코드" value={c.categoryCode||''} inputMode="numeric" onChange={e=>{patch({categoryCode:e.target.value.replace(/[^0-9]/g,'')});rememberCategory(d.garment||'long-top',{path:c.categoryPath||'',code:e.target.value});}}/></label>
+    <label>카테고리 코드(선택)<input aria-label="쿠팡 카테고리 코드" value={c.categoryCode||''} inputMode="numeric" onChange={e=>{patch({categoryCode:e.target.value.replace(/[^0-9]/g,'')});rememberCategory(d.garment||'long-top',{path:c.categoryPath||'',code:e.target.value});}}/></label></>}
 
     <h3>③ 상품명 재료</h3>
     {PART_KEYS.map(([k,l])=><div key={k} className="cp-part"><b>{l}</b><div className="cp-chips">{PART_CHIPS[k].map(w=>{
@@ -108,11 +123,11 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
 
     <h3>⑦ 옵션표 <small>색상 × 사이즈</small></h3>
     <div className="btn-row"><button type="button" disabled={!d.instagram?.price&&!d.instagram?.quantity} onClick={()=>{const p={};for(const v of listing.variants)p[priceKey(v)]={...((c.prices||{})[priceKey(v)]||{}),...(d.instagram?.price?{price:String(d.instagram.price).replace(/[^0-9]/g,'')}:{}),...(d.instagram?.quantity?{stock:String(d.instagram.quantity).replace(/[^0-9]/g,'')}:{})};patch({prices:{...(c.prices||{}),...p}});}}>인스타 가격·수량 가져오기</button></div>
-    <div className="size-scroll"><table className="cp-options" aria-label="쿠팡 옵션표"><thead><tr><th>색상</th><th>사이즈</th><th>판매가</th><th>정상가</th><th>재고</th><th>관리코드</th></tr></thead><tbody>
+    <div className="size-scroll"><table className="cp-options" aria-label="쿠팡 옵션표"><thead><tr><th>색상</th><th>패션의류/잡화 사이즈</th><th>판매가</th><th>정상가</th><th>재고</th><th>관리코드</th></tr></thead><tbody>
       {listing.variants.map(v=><tr key={priceKey(v)}><td className={v.color?'':'cp-red'}>{v.color||NEED}</td><td>{v.size}</td>
         {['price','listPrice','stock'].map(f=><td key={f}><input aria-label={`${v.color} ${v.size} ${{price:'판매가',listPrice:'정상가',stock:'재고'}[f]}`} inputMode="numeric" value={(c.prices||{})[priceKey(v)]?.[f]||''} onChange={e=>setPrice(v,f,e.target.value)}/></td>)}<td><small>{v.sku}</small></td></tr>)}
     </tbody></table></div>
-    <p className="slot-note">옵션 이름(색상·사이즈)은 WING 카테고리의 옵션 이름에 맞춰 고르세요 [확인 못 함].</p>
+    <p className="slot-note">WING 구매옵션 이름: ‘색상’·‘패션의류/잡화 사이즈’(여성의류 카테고리 공통, WING 입력정보로 확인).</p>
 
     <h3>⑧ 고시정보 <small>의류 9항목 · 입력값만, 빈칸은 사장님 입력 필요</small></h3>
     <table className="cp-notices" aria-label="고시정보"><tbody>{conv.notices.map(n=><tr key={n.key}><th>{n.label}</th><td>

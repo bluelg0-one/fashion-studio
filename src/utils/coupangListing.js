@@ -1,6 +1,7 @@
 // 쿠팡 변환기(022): listing → 상품명 후보·검색어·옵션표·고시정보·WING 정리표·검사·coupangDraft. 순수 함수(Node 검사 가능).
 // 빈 값을 채우지 않습니다(사장님 입력 필요로 표시). 브랜드는 '브랜드 없음' 고정.
-import { LIMITS, FORBIDDEN, COLOR_WORDS, SIZE_WORDS, TAG_DICT, SEASON_TAGS, USE_TAGS, TAG_ALLOWED, WING_ORDER, WING_LABEL, BRAND, OPTION_NAMES, NOTICE_ITEMS, SELLER_FIELDS, SHIP_MODES, NOTICE_BANNED, ORIGIN_BANNED, NOTICE_SHEET_TIP } from './coupangRules.js'
+import { searchFilters, filterText } from './coupangCategories.js'
+import { LIMITS, FORBIDDEN, COLOR_WORDS, SIZE_WORDS, TAG_DICT, SEASON_TAGS, USE_TAGS, TAG_ALLOWED, WING_ORDER, WING_LABEL, BRAND, OPTION_SIZE, OPTION_COLOR, NOTICE_ITEMS, SELLER_FIELDS, SHIP_MODES, NOTICE_BANNED, ORIGIN_BANNED, NOTICE_SHEET_TIP } from './coupangRules.js'
 
 export const NEED = '사장님 입력 필요'
 const uniqWords = s => { const seen = new Set(); return s.split(/\s+/).filter(w => w && !seen.has(w) && seen.add(w)).join(' ') }
@@ -61,10 +62,10 @@ export const optionImageName = color => `옵션_${color || '색'}.jpg`
 export function optionRows(listing) {
   return listing.variants.map(v => ({ color: v.color, size: v.size, price: v.price.KRW, listPrice: v.listPrice.KRW, stock: v.stock, image: optionImageName(v.color), sku: v.sku, productId: v.productId }))
 }
-export const optionTsv = rows => [[OPTION_NAMES[0], OPTION_NAMES[1], '판매가', '정상가', '재고', '옵션 이미지', '관리코드'].join('\t'), ...rows.map(r => [r.color, r.size, r.price ?? '', r.listPrice ?? '', r.stock ?? '', r.image, r.sku].join('\t'))].join('\n')
+export const optionTsv = rows => [[OPTION_COLOR, OPTION_SIZE, '판매가', '정상가', '재고', '옵션 이미지', '관리코드'].join('\t'), ...rows.map(r => [r.color, r.size, r.price ?? '', r.listPrice ?? '', r.stock ?? '', r.image, r.sku].join('\t'))].join('\n')
 export function optionCsv(rows) {
   const cell = v => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
-  return '﻿' + [['색상', '사이즈', '판매가', '정상가', '재고', '옵션이미지', '관리코드'], ...rows.map(r => [r.color, r.size, r.price, r.listPrice, r.stock, r.image, r.sku])].map(r => r.map(cell).join(',')).join('\n') + '\n'
+  return '﻿' + [[OPTION_COLOR, OPTION_SIZE, '판매가', '정상가', '재고', '옵션이미지', '관리코드'], ...rows.map(r => [r.color, r.size, r.price, r.listPrice, r.stock, r.image, r.sku])].map(r => r.map(cell).join(',')).join('\n') + '\n'
 }
 
 // ── 고시정보(의류 9항목, 입력값만) ──────────────────────────
@@ -84,20 +85,22 @@ export function toCoupang(listing, input = {}, ctx = {}) {
   const tags = (input.tags || listing.tags || []).map(cleanTag).filter(Boolean)
   const rows = optionRows(listing), ns = notices(listing), s = listing.seller || {}
   const ship = s.shipMode ? `${(SHIP_MODES.find(m => m[0] === s.shipMode) || [, s.shipMode])[1]}${s.shipMode === 'paid' && s.shipFee != null ? ` ${s.shipFee}원` : ''}${s.shipMode === 'conditional' && s.freeOver != null ? ` (${s.freeOver}원 이상 무료${s.shipFee != null ? `, 미만 ${s.shipFee}원` : ''})` : ''}` : null
-  const cat = listing.category.coupang
+  const cat = listing.category.coupang, filters = searchFilters(listing, ctx.category || null)
   const value = {
     category: cat.path ? `${cat.path}${cat.code ? ` (${cat.code})` : ''}` : null,
     displayName: name || null, registerName: name || null, brand: BRAND, maker: s.maker || null,
     options: rows.length && rows.every(r => r.color && r.size && r.price != null && r.stock != null) ? optionTsv(rows) : null,
     mainImage: '01_대표/대표.jpg', extraImages: `02_추가 폴더의 사진 ${ctx.extraCount ?? listing.images.extra.length}장`, detail: `04_상세 폴더의 상세 이미지 ${ctx.detailCount ?? '?'}장`,
     tags: tags.length ? tags.join(',') : null,
+    // 024 검색필터: 앱이 아는 값만(성별·실측 치수·계절). ctx.category = 고른 카테고리(JSON 항목). 모르는 값은 비움.
+    searchFilters: filters.length ? filterText(filters) : null,
     notices: ns.every(n => n.value) ? ns.map(n => `${n.label}: ${n.value}`).join('\n') : null,
     shipping: s.shipFrom && ship ? `출고지: ${s.shipFrom} · 배송비: ${ship}` : null,
     returns: s.returnTo && s.returnFee != null && s.exchangeFee != null ? `반품지: ${s.returnTo} · 반품 배송비(편도) ${s.returnFee}원 · 교환 배송비(왕복) ${s.exchangeFee}원` : null,
   }
-  const copyable = new Set(['category', 'displayName', 'registerName', 'brand', 'maker', 'options', 'tags', 'notices', 'shipping', 'returns'])
-  const sheet = WING_ORDER.map((key, i) => ({ order: i + 1, key, label: WING_LABEL[key], value: value[key], copy: copyable.has(key), need: value[key] == null, ...(key === 'notices' ? { tip: NOTICE_SHEET_TIP } : {}) }))
-  return { names, name, sheet, optionRows: rows, notices: ns, searchTags: tags, coupangDraft: coupangDraft(listing, { name, tags, rows, notices: ns }) }
+  const copyable = new Set(['category', 'displayName', 'registerName', 'brand', 'maker', 'options', 'tags', 'searchFilters', 'notices', 'shipping', 'returns'])
+  const sheet = WING_ORDER.map((key, i) => ({ order: i + 1, key, label: WING_LABEL[key], value: value[key], copy: copyable.has(key), need: value[key] == null, ...(key === 'notices' ? { tip: NOTICE_SHEET_TIP } : key === 'searchFilters' ? { tip: '앱이 아는 값만 채웠습니다. 나머지(색상계열·핏·소재 등)는 WING에서 골라 주세요 — 비우면 노출 기회가 줄어듭니다(WING 안내)' } : {}) }))
+  return { names, name, sheet, searchFilters: filters, optionRows: rows, notices: ns, searchTags: tags, coupangDraft: coupangDraft(listing, { name, tags, rows, notices: ns }) }
 }
 
 // B안 준비용 초안. ※ 필드 이름은 검색 요약 기준 — B안 착수 때 쿠팡 공식 문서로 다시 맞출 것. 업체코드·키·이미지 공개 주소는 넣지 않음.
@@ -108,7 +111,7 @@ export function coupangDraft(listing, { name, tags, rows, notices: ns }) {
     requested: false, brand: BRAND, sellerProductName: name, displayProductName: name,
     displayCategoryCode: listing.category.coupang.code || null, searchTags: tags,
     items: rows.map(r => ({ itemName: `${r.color} ${r.size}`, originalPrice: r.listPrice, salePrice: r.price, maximumBuyCount: r.stock, externalVendorSku: r.sku,
-      attributes: [{ attributeTypeName: OPTION_NAMES[0], attributeValueName: r.color }, { attributeTypeName: OPTION_NAMES[1], attributeValueName: r.size }],
+      attributes: [{ attributeTypeName: OPTION_COLOR, attributeValueName: r.color }, { attributeTypeName: OPTION_SIZE, attributeValueName: r.size }],
       notices: ns.map(n => ({ noticeCategoryDetailName: n.label, content: n.value })), images: [...imgs, { imageOrder: imgs.length, imageType: 'DETAIL', fileName: `03_옵션이미지/${r.image}` }] })),
   }
 }
@@ -129,6 +132,7 @@ export function checkCoupang(listing, conv, ctx = {}) {
   }
   for (const p of nameProblems(conv.name, { colors: listing.colors.map(c => c.name) })) (p.level === 'red' ? red : yellow)('name', `상품명: ${p.reason} — 쿠팡 패널 '상품명'`)
   if (!listing.category.coupang.path) red('category', "카테고리가 비었습니다 — 쿠팡 패널 '카테고리'")
+  else if (!listing.category.coupang.code) yellow('category', "카테고리 코드가 없습니다 — 쿠팡 패널 '카테고리'에서 목록으로 고르세요")
   const rows = conv.optionRows
   if (!rows.length) red('options', '옵션이 없습니다 — 색상·사이즈를 확인하세요')
   const seen = new Set()

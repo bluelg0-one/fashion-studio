@@ -122,3 +122,8 @@
 .ig-slide-name small{color:#777}
 .ig-ai{color:#8a4b00;font-size:11px}
 .ig-slides button{padding:2px 8px}
+/* 024 쿠팡 카테고리 선택 */
+.cp-picked{font-weight:600}
+.cp-cat-results{list-style:none;padding:0;margin:4px 0;display:grid;gap:4px;max-height:260px;overflow:auto}
+.cp-cat-results button{width:100%;text-align:left;padding:6px 8px}
+.cp-cat-results small{color:#777}

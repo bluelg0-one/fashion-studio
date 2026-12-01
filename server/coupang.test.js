@@ -74,7 +74,7 @@ test('022 WING sheet + coupangDraft: WING_ORDER rows, brand fixed, empty rows ma
  assert.equal(conv.sheet.find(r=>r.key==='category').need,true);assert.equal(conv.sheet.find(r=>r.key==='options').need,true,'가격 없으면 옵션 행 비활성');
  const d=conv.coupangDraft;assert.equal(d.requested,false);assert.equal(d.brand,'브랜드 없음');
  const text=JSON.stringify(d);for(const k of ['vendorId','accessKey','secretKey','vendorUserId','vendorPath'])assert.ok(!text.includes(k),k);
- assert.ok(optionCsv(conv.optionRows).startsWith('﻿색상,사이즈'),'CSV BOM');
+ assert.ok(optionCsv(conv.optionRows).startsWith('﻿색상,패션의류/잡화 사이즈'),'CSV BOM');
 });
 test('022 public repo guard: only the fake phone 010-0000-0000 appears in code/tests (no real numbers, keys)',()=>{
  const files=[];const walk=d=>{for(const f of readdirSync(d)){const p=join(d,f);if(statSync(p).isDirectory()){if(!/node_modules|dist|iopaint/.test(p))walk(p);}else if(/\.(m?js|jsx)$/.test(f))files.push(p);}};
@@ -151,4 +151,41 @@ test('022-5b sheet tip on notices row + 쿠팡형 상세 has 상품정보제공�
  assert.deepEqual(t.rows,conv.notices.filter(n=>n.value).map(n=>[n.label,n.value]),'정리표와 같은 값');
  assert.ok(!t.rows.some(r=>r[0]==='세탁방법 및 취급시 주의사항'),'빈 항목은 줄을 뺌');
  assert.ok(!t.rows.some(r=>/사장님 입력 필요/.test(r[1])));
+});
+
+// 024 쿠팡 카테고리(여성의류 49개, WING 입력정보 엑셀): 확인된 옵션 이름·고시 이름·수수료, 찾기·후보 3개, 검색필터(아는 값만)
+import {searchCategories, categoryCandidates, searchFilters, byCode, fullPath} from '../src/utils/coupangCategories.js';
+import {OPTION_NAMES, NOTICE_ITEMS} from '../src/utils/coupangRules.js';
+const CATS=JSON.parse(readFileSync(new URL('../public/coupang-categories-womens.json',import.meta.url)));
+test('024 category data: 49 womens categories, fee 10.5, buy options = OPTION_NAMES, 의류 notices = our 9 labels (same names)',()=>{
+ assert.equal(CATS.categories.length,49);assert.ok(CATS.categories.every(c=>c.fee===10.5&&/^\d+$/.test(c.code)));
+ for(const c of CATS.categories){assert.deepEqual([...c.buy].sort(),[...OPTION_NAMES].sort());assert.deepEqual(c.notices['의류'],NOTICE_ITEMS.map(([,l])=>l));}
+ assert.equal(fullPath(CATS,'티셔츠>여성 긴소매'),'패션의류잡화>여성패션>여성의류>티셔츠>여성 긴소매');
+ assert.equal(byCode(CATS,'79381').path,'티셔츠>여성 긴소매');
+});
+test('024 search + candidates: text search ignores spaces; 3 rule-based candidates per garment, item words first',()=>{
+ assert.deepEqual(searchCategories(CATS,'긴 소매').map(c=>c.code),['79381']);
+ assert.equal(searchCategories(CATS,'').length,12);assert.ok(searchCategories(CATS,'원피스').every(c=>/원피스/.test(c.path)));
+ const p=(g,parts={})=>categoryCandidates(CATS,g,parts).map(c=>c.path);
+ assert.deepEqual(p('long-top'),['티셔츠>여성 긴소매','여성 블라우스','여성 셔츠(남방)']);
+ assert.deepEqual(p('dress'),['원피스>여성 미니원피스(허벅지위)','원피스>여성 미디원피스(무릎길이)','원피스>여성 롱원피스(종아리아래)']);
+ assert.deepEqual(p('long-pants'),['바지>여성 긴바지','청바지>여성 긴바지','레깅스/치마레깅스>여성 레깅스']);
+ assert.deepEqual(p('long-top',{item:'가디건'}),['가디건>여성 기본(허리길이)가디건','가디건>여성 롱 가디건','가디건>여성 숏가디건(볼레로)']);
+ assert.equal(p('long-top',{item:'니트',neck:'브이넥'})[0],'스웨터/니트>여성 브이넥');
+ assert.deepEqual(p('long-top',{item:'긴팔 티셔츠'}),['티셔츠>여성 긴소매','여성 블라우스','여성 셔츠(남방)'],'티셔츠는 셔츠가 아님');assert.equal(p('long-top',{item:'셔츠'})[0],'여성 셔츠(남방)');
+});
+test('024 search filters: only known values and only names the category has (gender, measured sizes, season); unknown stays empty; sheet row + option header names',()=>{
+ const pr=product('p-sf00001','아이보리',{sizes:['S','M'],extra:{coupang:{parts:{season:'가을 데일리'}}}});
+ const L=buildListing(pr,[],FAKE_SELLER),tee=byCode(CATS,'79381');
+ const f=searchFilters(L,tee),m=Object.fromEntries(f.map(x=>[x.name,x.value]));
+ assert.equal(m['성별'],undefined,'티셔츠 긴소매 search에 성별이 없으면 넣지 않음');
+ assert.equal(m['상의 실측 총장 (cm)'],'S 60 / M 60');assert.equal(m['가슴 실측 너비 (cm)'],'S 50 / M 50');
+ assert.equal(m['사용계절'],'가을');assert.equal(m['출시 계절'],'가을');
+ assert.ok(!('가슴 실측 둘레 (cm)' in m),'둘레는 단면에서 추측하지 않음');assert.ok(!('의류 핏' in m)&&!('패션 의류/잡화 색상계열' in m),'모르는 값은 비움');
+ const withGender=CATS.categories.find(c=>c.search.includes('성별'));assert.equal(Object.fromEntries(searchFilters(L,withGender).map(x=>[x.name,x.value]))['성별'],'여성');
+ assert.deepEqual(searchFilters(L,null),[]);
+ const conv=toCoupang(L,{name:'여성 가디건'},{category:tee}),row=conv.sheet.find(r=>r.key==='searchFilters');
+ assert.match(row.value,/상의 실측 총장 \(cm\): S 60 \/ M 60/);assert.match(row.tip,/비우면 노출 기회/);
+ assert.equal(toCoupang(L,{name:'여성 가디건'}).sheet.find(r=>r.key==='searchFilters').need,true,'카테고리 없으면 비움');
+ assert.ok(conv.coupangDraft.items[0].attributes.some(a=>a.attributeTypeName==='패션의류/잡화 사이즈'));
 });
