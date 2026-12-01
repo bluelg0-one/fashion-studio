@@ -114,3 +114,41 @@ test('022-3 쿠팡형 detail page: front → POINT → SIZE → back → colours
  assert.deepEqual(plain.slice(0,5),['DOOSON','라운드 니트','소개','image','Everyday knit']);assert.ok(!plain.includes('Point')&&!plain.includes('배송·교환 안내'));
  assert.ok(themeUnits(cp,THEMES.dooson).length>10,'두손 베이직 테마로 그릴 수 있음');
 });
+
+// 022-5b 보완(쿠팡 상세설명 이미지 안내서 2025.11 · WING 캡처): 상세 780×5000·10MB, 상품정보제공고시 블록, 고시 '해당없음'·제조국 참조 빨강, 금지어 추가, 정리표 안내문
+import {CHANNELS} from '../src/utils/channelSpecs.js';
+import {claimWords} from '../src/utils/coupangListing.js';
+test('022-5b detail spec 780x5000 10MB (verified), no [확인 못 함] on it',()=>{
+ const d=CHANNELS.find(c=>c.id==='coupang').detail;assert.deepEqual([d.width,d.maxHeight,d.maxBytes],[780,5000,10*1024*1024]);
+});
+test('022-5b claim/medical words: name, tags, POINT memo are red; KC/FDA as words only',()=>{
+ assert.deepEqual(claimWords('친환경 무형광 체형교정 니트'),['친환경','무형광','체형교정']);
+ assert.deepEqual(claimWords('KC인증 FDA').sort(),['FDA','KC','인증'].sort());
+ assert.deepEqual(claimWords('BACKCOLOR'),[],'단어 안의 KC는 아님');
+ assert.ok(nameProblems('여성 항균 니트 가디건').some(p=>p.level==='red'&&/항균/.test(p.reason)));
+ assert.ok(nameProblems('여성 최대 할인 니트').some(p=>/최대/.test(p.reason)));
+ const ok=product('p-claim1','아이보리',{extra:{coupang:{categoryPath:'여성패션',origin:'중국',madeAt:'2026-10',point:{memo:'통증 완화에 좋은 니트'},prices:{'p-claim1|S':{price:29000,stock:3},'p-claim1|M':{price:29000,stock:3}}},texts:{colorName:'아이보리',material:'(입력값)',care:'(입력값)'}}});
+ const L=buildListing(ok,[],FAKE_SELLER),c=checkCoupang(L,toCoupang(L,{name:'여성 루즈핏 가디건',tags:['무독성니트']}),{main:{width:1000,height:1000,type:'image/jpeg',bytes:1,cornerWhite:true,fill:.9}});
+ assert.ok(c.some(x=>x.key==='point'&&x.level==='red'),'POINT 메모 빨강');assert.ok(c.some(x=>x.key==='tags'&&/무독성/.test(x.message)),'검색어 빨강');
+ assert.ok(!tagCandidates({titleParts:{item:'가디건',material:'천연'}},'').some(t=>/천연/.test(t)),'후보 검색어에 금지어 없음');
+});
+test('022-5b notices: 해당없음 anywhere red; origin must be a real country (not 참조), one origin per option',()=>{
+ const mk=(origin,care)=>{const p=product('p-orig'+origin.length,'아이보리',{extra:{coupang:{categoryPath:'여성패션',origin,madeAt:'2026-10',prices:{}},texts:{colorName:'아이보리',material:'(입력값)',care}}});const L=buildListing(p,[],FAKE_SELLER);return checkCoupang(L,toCoupang(L,{name:'여성 가디건'}),{}).filter(x=>x.key==='notices').map(x=>x.message).join('\n');};
+ assert.match(mk('상세페이지 참조','손세탁'),/실제 국가명/);
+ assert.match(mk('해당없음','손세탁'),/해당없음/);
+ assert.match(mk('중국','해당 없음'),/'세탁방법 및 취급시 주의사항'에 '해당없음'/);
+ assert.match(mk('중국, 베트남','손세탁'),/옵션 1개당 원산지 하나/);
+ assert.equal(mk('중국','손세탁'),'');
+});
+test('022-5b sheet tip on notices row + 쿠팡형 상세 has 상품정보제공고시 table from the same notices() values (empty rows left out)',()=>{
+ const p=product('p-tip0001','아이보리',{extra:{coupang:{origin:'중국'},texts:{colorName:'아이보리',material:'면 100%(가짜)',care:''}}});
+ const L=buildListing(p,[],FAKE_SELLER),conv=toCoupang(L,{name:'여성 가디건'});
+ assert.match(conv.sheet.find(r=>r.key==='notices').tip,/전체 상품 상세페이지 참조/);
+ const slots=initialSlots(true);slots.hero={...slots.hero,image:'data:image/png;base64,F'};
+ const b=documentBlocks({v2:true,layout:'dooson',slots,texts:{headline:'가디건',sizeNote:''},garment:'long-top',rows:[newSizeRow()],colors:[],variant:'coupang',point:{},seller:{guide:'안내(가짜)'},notices:conv.notices});
+ const i=b.findIndex(x=>x.value==='상품정보제공고시'),t=b[i+1];
+ assert.ok(i>0&&i<b.findIndex(x=>x.value==='배송·교환 안내'),'배송·교환 위');
+ assert.deepEqual(t.rows,conv.notices.filter(n=>n.value).map(n=>[n.label,n.value]),'정리표와 같은 값');
+ assert.ok(!t.rows.some(r=>r[0]==='세탁방법 및 취급시 주의사항'),'빈 항목은 줄을 뺌');
+ assert.ok(!t.rows.some(r=>/사장님 입력 필요/.test(r[1])));
+});

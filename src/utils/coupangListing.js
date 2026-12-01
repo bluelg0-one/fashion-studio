@@ -1,11 +1,18 @@
 // 쿠팡 변환기(022): listing → 상품명 후보·검색어·옵션표·고시정보·WING 정리표·검사·coupangDraft. 순수 함수(Node 검사 가능).
 // 빈 값을 채우지 않습니다(사장님 입력 필요로 표시). 브랜드는 '브랜드 없음' 고정.
-import { LIMITS, FORBIDDEN, COLOR_WORDS, SIZE_WORDS, TAG_DICT, SEASON_TAGS, USE_TAGS, TAG_ALLOWED, WING_ORDER, WING_LABEL, BRAND, OPTION_NAMES, NOTICE_ITEMS, SELLER_FIELDS, SHIP_MODES } from './coupangRules.js'
+import { LIMITS, FORBIDDEN, COLOR_WORDS, SIZE_WORDS, TAG_DICT, SEASON_TAGS, USE_TAGS, TAG_ALLOWED, WING_ORDER, WING_LABEL, BRAND, OPTION_NAMES, NOTICE_ITEMS, SELLER_FIELDS, SHIP_MODES, NOTICE_BANNED, ORIGIN_BANNED, NOTICE_SHEET_TIP } from './coupangRules.js'
 
 export const NEED = '사장님 입력 필요'
 const uniqWords = s => { const seen = new Set(); return s.split(/\s+/).filter(w => w && !seen.has(w) && seen.add(w)).join(' ') }
 const isColorWord = (w, colors = []) => COLOR_WORDS.includes(w) || colors.filter(Boolean).includes(w)
 const isSizeWord = w => SIZE_WORDS.some(r => r.test(w))
+
+// 근거 없는 최상급·인증·안전·의학 효능 표현(쿠팡 안내서 2025.11). 상품명·검색어·POINT 메모에 같이 씁니다.
+export function claimWords(text) {
+  const t = String(text || ''), found = []
+  for (const w of [...FORBIDDEN.claim, ...FORBIDDEN.medical]) if ((w === 'KC' || w === 'FDA' ? new RegExp(`(^|[^A-Za-z])${w}([^A-Za-z]|$)`, 'i').test(t) : t.includes(w)) && !found.some(f => f.includes(w))) found.push(w)
+  return found
+}
 
 // ── 상품명 ──────────────────────────────────────────────
 export function nameCandidates(parts = {}, { colors = [] } = {}) {
@@ -27,6 +34,7 @@ export function nameProblems(name, { colors = [] } = {}) {
   else if (len > LIMITS.nameWarn) out.push({ level: 'yellow', reason: `${LIMITS.nameWarn}자를 넘습니다(${len}자, 권장 45자 안팎)` })
   for (const w of FORBIDDEN.promo) if (n.includes(w)) out.push({ level: 'red', reason: `홍보 문구 '${w}'` })
   for (const w of FORBIDDEN.hype) if (n.includes(w)) out.push({ level: 'red', reason: `과장 문구 '${w}'` })
+  for (const w of claimWords(n)) out.push({ level: 'red', reason: `근거 없는 최상급·인증·효능 표현 '${w}'(표시광고법)` })
   if (FORBIDDEN.symbols.test(n)) out.push({ level: 'red', reason: '꾸밈 기호나 연속 공백' })
   if (FORBIDDEN.style.test(n)) out.push({ level: 'red', reason: "다른 브랜드·스타일 차용('~스타일·st·풍·느낌')" })
   for (const w of n.split(/\s+/)) { if (isColorWord(w, colors)) out.push({ level: 'red', reason: `색 이름 '${w}'(옵션에 넣음)` }); else if (isSizeWord(w)) out.push({ level: 'red', reason: `사이즈 '${w}'(옵션에 넣음)` }) }
@@ -35,7 +43,7 @@ export function nameProblems(name, { colors = [] } = {}) {
 
 // ── 검색어 ──────────────────────────────────────────────
 export const cleanTag = t => String(t || '').replace(TAG_ALLOWED, '').slice(0, 40)
-const badTag = t => FORBIDDEN.promo.some(w => t.includes(w)) || FORBIDDEN.hype.some(w => t.includes(w))
+const badTag = t => FORBIDDEN.promo.some(w => t.includes(w)) || FORBIDDEN.hype.some(w => t.includes(w)) || claimWords(t).length > 0
 export function tagCandidates(listing, name = '') {
   const p = listing.titleParts || {}, item = p.item, out = []
   const add = t => { const c = cleanTag(t); if (c && [...c].length <= LIMITS.tagLen && !badTag(c) && !out.includes(c)) out.push(c) }
@@ -88,7 +96,7 @@ export function toCoupang(listing, input = {}, ctx = {}) {
     returns: s.returnTo && s.returnFee != null && s.exchangeFee != null ? `반품지: ${s.returnTo} · 반품 배송비(편도) ${s.returnFee}원 · 교환 배송비(왕복) ${s.exchangeFee}원` : null,
   }
   const copyable = new Set(['category', 'displayName', 'registerName', 'brand', 'maker', 'options', 'tags', 'notices', 'shipping', 'returns'])
-  const sheet = WING_ORDER.map((key, i) => ({ order: i + 1, key, label: WING_LABEL[key], value: value[key], copy: copyable.has(key), need: value[key] == null }))
+  const sheet = WING_ORDER.map((key, i) => ({ order: i + 1, key, label: WING_LABEL[key], value: value[key], copy: copyable.has(key), need: value[key] == null, ...(key === 'notices' ? { tip: NOTICE_SHEET_TIP } : {}) }))
   return { names, name, sheet, optionRows: rows, notices: ns, searchTags: tags, coupangDraft: coupangDraft(listing, { name, tags, rows, notices: ns }) }
 }
 
@@ -134,7 +142,14 @@ export function checkCoupang(listing, conv, ctx = {}) {
     if (seen.has(`${r.color}|${r.size}`)) red('options', `${id}: 같은 색·사이즈가 두 번 있습니다(색 이름이 겹침)`)
     seen.add(`${r.color}|${r.size}`)
   }
-  for (const n of conv.notices) if (!n.value) red('notices', `고시정보 '${n.label}'이(가) 비었습니다 — ${n.source}`)
+  for (const n of conv.notices) {
+    if (!n.value) { red('notices', `고시정보 '${n.label}'이(가) 비었습니다 — ${n.source}`); continue }
+    if (NOTICE_BANNED.some(b => n.value.replace(/\s/g, '').includes(b.replace(/\s/g, '')))) red('notices', `고시정보 '${n.label}'에 '해당없음'은 쓸 수 없습니다(쿠팡 판매중지 사유) — 실제 값을 넣으세요`)
+    else if (n.key === 'origin' && (ORIGIN_BANNED.some(b => n.value.replace(/\s/g, '').includes(b.replace(/\s/g, ''))) || /참조/.test(n.value))) red('notices', `제조국은 '상세페이지 참조'가 아닌 실제 국가명이어야 합니다 — 쿠팡 패널 '제조국'`)
+    else if (n.key === 'origin' && /[,/·]|\s(및|와|과)\s/.test(n.value)) red('notices', '제조국이 여러 개입니다 — 옵션 1개당 원산지 하나(다르면 상품을 나누세요)')
+  }
+  for (const w of claimWords(listing.point?.memo)) red('point', `POINT 메모: 근거 없는 최상급·인증·효능 표현 '${w}'(표시광고법) — 쿠팡 패널 'POINT 요약'`)
+  for (const t of conv.searchTags) for (const w of claimWords(t)) red('tags', `검색어 '${t}': 근거 없는 표현 '${w}'`)
   if (conv.searchTags.length > LIMITS.tagMax) red('tags', `검색어가 ${LIMITS.tagMax}개를 넘습니다(${conv.searchTags.length}개)`)
   for (const t of conv.searchTags) if ([...t].length > LIMITS.tagLen) red('tags', `검색어 '${t}'가 ${LIMITS.tagLen}자를 넘습니다`)
   const s = listing.seller || {}

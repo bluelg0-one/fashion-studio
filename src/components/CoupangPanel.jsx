@@ -3,7 +3,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import {getProduct} from '../utils/productStore.js';
 import {buildListing,photoKey} from '../utils/listing.js';
-import {nameCandidates,nameProblems,tagCandidates,toCoupang,checkCoupang,NEED} from '../utils/coupangListing.js';
+import {nameCandidates,nameProblems,tagCandidates,toCoupang,checkCoupang,claimWords,NEED} from '../utils/coupangListing.js';
 import {PART_KEYS,PART_CHIPS,MATERIAL_MATCH,LIMITS,ORIGINS,BRAND} from '../utils/coupangRules.js';
 import {sellerForListing,sellerProblems} from '../utils/sellerProfile.js';
 import {renderPhoto,photoInfo,detailImages,coupangZip,themedHtml} from '../utils/coupangPackage.js';
@@ -57,7 +57,7 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
   async function makeZip() {
     await task(async()=>{
       setStep('쿠팡 등록 묶음 만드는 중 (브라우저 계산 · 무료)');
-      const blocks=await detailBlocks(c.point);
+      const blocks=await detailBlocks(c.point,conv.notices);
       const {parts,fontsOk}=await detailImages(blocks);
       const html=themedHtml(blocks,d.texts?.headline||product.name||'상세페이지','dooson');
       const photos={main:{src:heroSrc},extra:listing.images.extra.map(e=>({src:srcOf(e),ai:e.ai})).filter(e=>e.src),
@@ -68,7 +68,7 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
       setStep(`쿠팡 등록 묶음 ZIP을 받았습니다 · 상세 이미지 ${parts.length}장${fontsOk?'':' · 테마 글꼴을 받지 못해 기본 글꼴로 그림'}${reds.length?` · 확인 필요 항목 ${reds.length}개 포함`:''}`);
     });
   }
-  async function showPreview(){await task(async()=>{const blocks=await detailBlocks(c.point);const {parts}=await detailImages(blocks);setPreview(parts.map(p=>URL.createObjectURL(p.blob)));setStep(`쿠팡형 상세페이지 미리보기 · ${parts.length}장으로 나뉨`);});}
+  async function showPreview(){await task(async()=>{const blocks=await detailBlocks(c.point,conv.notices);const {parts}=await detailImages(blocks);setPreview(parts.map(p=>URL.createObjectURL(p.blob)));setStep(`쿠팡형 상세페이지 미리보기 · ${parts.length}장으로 나뉨`);});}
   const otherMembers=members.map(m=>({id:m.id,name:m.data?.texts?.colorName||m.name,hero:Boolean(m.data?.slots?.hero?.image||m.data?.slots?.hero?.cutout)}));
   const excluded=new Set(c.excluded||[]);
 
@@ -104,6 +104,7 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
     <h3>⑥ POINT 요약 <small>선택 · 고른 것만 상세페이지에</small></h3>
     <div className="cp-point">{Object.entries(POINT_OPTS).map(([k,opts])=><label key={k}>{POINT_LABEL[k]}<select aria-label={`POINT ${POINT_LABEL[k]}`} value={c.point?.[k]||''} onChange={e=>patch({point:{...(c.point||{}),[k]:e.target.value}})}><option value="">안 넣음</option>{opts.map(o=><option key={o}>{o}</option>)}</select></label>)}
       <label>한 줄 메모<input aria-label="POINT 메모" maxLength={80} value={c.point?.memo||''} onChange={e=>patch({point:{...(c.point||{}),memo:e.target.value}})}/></label></div>
+    {claimWords(c.point?.memo).map(w=><p key={w} className="cp-red">POINT 메모: 근거 없는 표현 ‘{w}’(표시광고법)</p>)}
 
     <h3>⑦ 옵션표 <small>색상 × 사이즈</small></h3>
     <div className="btn-row"><button type="button" disabled={!d.instagram?.price&&!d.instagram?.quantity} onClick={()=>{const p={};for(const v of listing.variants)p[priceKey(v)]={...((c.prices||{})[priceKey(v)]||{}),...(d.instagram?.price?{price:String(d.instagram.price).replace(/[^0-9]/g,'')}:{}),...(d.instagram?.quantity?{stock:String(d.instagram.quantity).replace(/[^0-9]/g,'')}:{})};patch({prices:{...(c.prices||{}),...p}});}}>인스타 가격·수량 가져오기</button></div>
@@ -120,7 +121,7 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
       :<span className={n.value?'':'cp-red'}>{n.value||NEED}</span>}
       {!['origin','madeAt'].includes(n.key)&&<button type="button" className="subtle cp-fix" onClick={()=>onGoto(n.key)}>고치기 →</button>}
     </td></tr>)}</tbody></table>
-    <p className="slot-note">각 항목에 ‘상세페이지 참조’가 허용되는지는 [확인 못 함] — WING에서 판단하세요.</p>
+    <p className="slot-note">쿠팡 안내서(2025.11): ‘상세페이지 참조’를 쓰면 상세페이지에 그 정보가 있어야 합니다(없으면 판매중지). 쿠팡형 상세페이지 끝에 같은 값으로 ‘상품정보제공고시’ 표를 넣습니다. ‘해당없음’은 쓸 수 없고, 제조국은 실제 국가명이어야 합니다.</p>
 
     <h3>⑨ 사진 <small>대표 1 + 추가 {listing.images.extra.length}/{LIMITS.extraMax}{listing.images.cut?` · ${listing.images.cut}장 제외`:''}</small></h3>
     <div className="cp-photos">
@@ -144,7 +145,7 @@ export default function CoupangPanel({product,coupang,setCoupang,seller,products
     <span className="btn-with-cost"><button type="button" className="primary" disabled={busy||!heroSrc} onClick={makeZip}>{reds.length?`확인 필요 항목 ${reds.length}개 포함 · ZIP 다운로드`:'쿠팡 등록 묶음 다운로드 (ZIP)'}</button><Cost k="browser"/></span>
 
     <h3>⑬ WING 입력 정리표 <small>순서는 [확인 못 함] · WING 화면과 다르면 캡처를 보내 주세요</small></h3>
-    <table className="cp-sheet" aria-label="WING 입력 정리표"><tbody>{conv.sheet.map(r=><tr key={r.key} data-key={r.key} className={r.need?'cp-red':''}><th>{r.order}. {r.label}</th><td><pre>{r.value??NEED}</pre></td>
+    <table className="cp-sheet" aria-label="WING 입력 정리표"><tbody>{conv.sheet.map(r=><tr key={r.key} data-key={r.key} className={r.need?'cp-red':''}><th>{r.order}. {r.label}</th><td>{r.tip&&<p className="review-note">※ {r.tip}</p>}<pre>{r.value??NEED}</pre></td>
       <td>{r.copy&&<button type="button" aria-label={`복사 ${r.label}`} disabled={r.need} onClick={()=>copy(r.key,r.value)}>{copied===r.key?'복사됨':'복사'}</button>}</td></tr>)}
       <tr><th>고시정보 항목별</th><td colSpan={2}>{conv.notices.map(n=><button key={n.key} type="button" aria-label={`복사 고시 ${n.label}`} disabled={!n.value} onClick={()=>copy('n-'+n.key,n.value)}>{copied==='n-'+n.key?'복사됨':n.label}</button>)}</td></tr>
     </tbody></table>

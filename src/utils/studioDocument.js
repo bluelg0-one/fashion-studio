@@ -67,7 +67,7 @@ const DETAIL_ORDER_V2 = ['neckline','fabric','placket','waist','hem','cuff'];
 export const INFO_FIELDS=[['material','소재'],['care','세탁'],['fitNote','핏']];
 // 쿠팡형(022, variant:'coupang'): POINT 항목 이름·순서
 export const POINT_FIELDS=[['thickness','두께감'],['sheer','비침'],['stretch','신축성'],['lining','안감']];
-export function documentBlocks({slots,fitEnabled,texts,garment,rows,v2=HANGER_V2,modelCut=null,modelCuts=[],layout=null,colors=[],name='',variant=null,point=null,seller=null}) {
+export function documentBlocks({slots,fitEnabled,texts,garment,rows,v2=HANGER_V2,modelCut=null,modelCuts=[],layout=null,colors=[],name='',variant=null,point=null,seller=null,notices=null}) {
   const blocks=[];
   // role은 테마(detailThemes.js)가 모양을 정할 때 쓰는 표시입니다. 기본 테마는 쓰지 않습니다.
   const text=(value,size=24,role='body',extra={})=>{if(value?.trim())blocks.push({kind:'text',value,size,role,...extra});};
@@ -101,6 +101,9 @@ export function documentBlocks({slots,fitEnabled,texts,garment,rows,v2=HANGER_V2
     const info=INFO_FIELDS.filter(([k])=>texts[k]?.trim()).map(([k,label])=>[label,texts[k].trim()]);
     if(info.length){text(texts.infoTitle||'Info',30,'section',{section:'info'});blocks.push({kind:'table',role:'info',headers:['항목','내용'],rows:info});}
     modelBlocks(30);
+    // 상품정보제공고시(쿠팡 안내서 2025.11: 고시정보를 '상세페이지 참조'로 쓰면 상세에 그 정보가 있어야 함). WING 정리표와 같은 notices() 값, 빈 항목은 줄을 뺍니다(검사에서 빨강).
+    const nrows=(notices||[]).filter(n=>String(n?.value||'').trim()).map(n=>[n.label,String(n.value).trim()]);
+    if(nrows.length){text('상품정보제공고시',30,'section',{section:'notices'});blocks.push({kind:'table',role:'info',headers:['항목','내용'],rows:nrows});}
     if(String(sel.guide||'').trim()){
       text('배송·교환 안내',30,'section',{section:'shipping'});text(sel.guide,28,'intro');
       const fees=[sel.returnFee!=null&&sel.returnFee!==''?`반품 배송비(편도) ${Number(sel.returnFee).toLocaleString('ko-KR')}원`:'',sel.exchangeFee!=null&&sel.exchangeFee!==''?`교환 배송비(왕복) ${Number(sel.exchangeFee).toLocaleString('ko-KR')}원`:''].filter(Boolean).join(' · ');

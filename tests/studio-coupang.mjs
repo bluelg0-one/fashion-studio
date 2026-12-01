@@ -1,5 +1,5 @@
 // 022 쿠팡 등록 묶음: 합성한 옷걸이 가디건 2색(아이보리·네이비) → 색상 연결 → INFO·사이즈 → 판매자 공통값(가짜 값, 새로고침 뒤 유지)
-// → 쿠팡 패널: 상품명·검색어·옵션표·고시정보 → AI 모델 컷(모의 데이터) 추가 → ZIP 구조·규격 검사, 정리표 순서·복사, 완료 기록 잠금, 390px.
+// → 쿠팡 패널: 상품명·검색어·옵션표·고시정보 → AI 모델 컷(모의 데이터) 추가 → ZIP 구조·규격 검사(상세 780폭·5000 이하·10MB 이하, 상품정보제공고시), 정리표 순서·복사, 완료 기록 잠금, 390px.
 // 비용 없음(모든 API 모의, 쿠팡 API 없음). 공개 저장소: 전화번호는 010-0000-0000 가짜 값만 씁니다.
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 import assert from 'node:assert/strict';
@@ -136,7 +136,10 @@ try{
   await Promise.all([['01_대표/대표.jpg'],...extraFiles.map(f=>[f]),...detailFiles.map(f=>[f])].map(async([f])=>[f,await b64(f),false])));
  const main=info[0];assert.equal(main.w,1000);assert.equal(main.h,1000);assert.ok(main.bytes<=2*1048576);assert.ok(main.corners.every(v=>v>=245),`대표 모서리 ${main.corners}`);
  for(const x of info.filter(x=>x.f.startsWith('02_')))assert.ok(x.w===1000&&x.h===1000&&x.bytes<=2*1048576,x.f);
- for(const x of info.filter(x=>x.f.startsWith('04_')))assert.ok(x.w===860&&x.h<=3000&&x.bytes<=2*1048576,`${x.f} ${x.w}x${x.h}`);
+ for(const x of info.filter(x=>x.f.startsWith('04_')))assert.ok(x.w===780&&x.h<=5000&&x.bytes<=10*1048576,`${x.f} ${x.w}x${x.h} ${x.bytes}`);
+ const dhtml=await zip.file(`${root}/04_상세/상세.html`).async('string');
+ assert.match(dhtml,/상품정보제공고시/);assert.match(dhtml,/제조국/);assert.match(dhtml,/중국/);assert.doesNotMatch(dhtml.replace(/data:[^"]+/g,''),/사장님 입력 필요/);
+ assert.match(await zip.file(`${root}/WING_입력정리.txt`).async('string'),/전체 상품 상세페이지 참조/);
  // AI 모델 컷 표시: listing.json에서 AI 사진 순번을 찾아 오른쪽 아래 영역이 대표(표시 없음)와 다른지 확인
  const listing=JSON.parse(await zip.file(`${root}/listing.json`).async('string'));
  const aiIdx=listing.images.extra.findIndex(e=>e.ai);assert.ok(aiIdx>=0);

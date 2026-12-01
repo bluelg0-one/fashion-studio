@@ -976,10 +976,10 @@ export default function AutoStudio({view='all'}) {
     return documentBlocks({slots,fitEnabled,texts,garment,rows,layout,colors,name:productName,modelCuts});
   };
   // 022 쿠팡형 상세(두손 베이직 구성 + POINT·배송 안내). 상세페이지 탭의 테마 선택과 상관없이 쿠팡 묶음에만 씁니다.
-  const coupangBlocks=async point=>{
+  const coupangBlocks=async(point,noticeRows)=>{
     const layout=layoutOf('dooson'),group=products.find(p=>p.id===productId)?.colorGroup||null;
     const colors=await colorChoice({id:productId,group,name:productName,colorName:texts.colorName,image:slots.hero?.image},colorStore);
-    return documentBlocks({slots,fitEnabled,texts,garment,rows,layout,colors,name:productName,modelCuts,variant:'coupang',point,seller:sellerForListing(sellerState.seller)});
+    return documentBlocks({slots,fitEnabled,texts,garment,rows,layout,colors,name:productName,modelCuts,variant:'coupang',point,seller:sellerForListing(sellerState.seller),notices:noticeRows});
   };
   // 고시정보 '고치기 →': 소재·세탁·색·치수는 이 탭의 입력 칸, 제조자·보증·A/S는 판매자 공통값으로 이동
   const gotoField=key=>{

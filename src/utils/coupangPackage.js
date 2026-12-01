@@ -43,7 +43,10 @@ export async function photoInfo(blob, { isAi = false } = {}) {
 export async function splitDetail(pngBlob, spec = DETAIL_SPEC) {
   const url = URL.createObjectURL(pngBlob)
   try {
-    const src = await canvasOf(url), g = src.getContext('2d'), W = src.width, H = src.height, maxH = spec.maxHeight
+    // 상세는 860px로 그린 뒤 쿠팡 폭(780px)으로 줄여서 나눕니다(글자·사진 비율 그대로).
+    const raw = await canvasOf(url), k = spec.width && raw.width > spec.width ? spec.width / raw.width : 1
+    const src = k === 1 ? raw : (() => { const c = document.createElement('canvas'); c.width = Math.round(raw.width * k); c.height = Math.round(raw.height * k); const cg = c.getContext('2d'); cg.imageSmoothingQuality = 'high'; cg.drawImage(raw, 0, 0, c.width, c.height); return c })()
+    const g = src.getContext('2d'), W = src.width, H = src.height, maxH = spec.maxHeight
     const bg = g.getImageData(1, 1, 1, 1).data, plain = y => { const d = g.getImageData(0, y, W, 1).data; for (let i = 0; i < d.length; i += 16) if (Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 12) return false; return true }
     const cuts = []; let y = 0
     while (H - y > maxH) { let cut = y + maxH; for (let t = y + maxH; t > y + maxH * 0.6; t -= 4) if (plain(t)) { cut = t; break } cuts.push([y, cut]); y = cut }
@@ -62,7 +65,7 @@ const pad = n => String(n).padStart(2, '0')
 const ymd = (d = new Date()) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`
 export const zipFileName = (name, d = new Date()) => { const ascii = String(name || '').normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40); return `coupang_${ascii || 'product'}_${ymd(d)}.zip` }
 export function sheetText(sheet, { need = 0 } = {}) {
-  return [need ? `⚠ 사장님 입력 필요 ${need}개` : '', 'WING 입력 정리 (순서는 WING 화면과 다를 수 있음 — [확인 못 함])', '', ...sheet.map(r => `${r.order}. ${r.label}\n${r.value == null ? '(사장님 입력 필요)' : r.value}\n`),
+  return [need ? `⚠ 사장님 입력 필요 ${need}개` : '', 'WING 입력 정리 (순서는 WING 화면과 다를 수 있음 — [확인 못 함])', '', ...sheet.map(r => `${r.order}. ${r.label}${r.tip ? `\n※ ${r.tip}` : ''}\n${r.value == null ? '(사장님 입력 필요)' : r.value}\n`),
     '', 'WING 입력 뒤: 임시저장 → 미리보기로 사진·옵션 확인 → 승인요청 → 승인 결과(반려 사유)를 앱 메모 칸에 적기'].filter((l, i) => l !== '' || i > 0).join('\n')
 }
 // photos = {main:{src}, extra:[{src, ai}], options:[{color, src}]} · detail = {parts, html}
