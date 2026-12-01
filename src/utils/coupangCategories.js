@@ -44,12 +44,13 @@ export function categoryCandidates(data, garment, parts = {}) {
 }
 // 검색필터(WING: 비우면 노출 기회 손해): 앱이 아는 값만. 카테고리 search 목록에 있는 항목만 넣습니다.
 const SEASONS = ['봄', '여름', '가을', '겨울', '간절기']
-export function searchFilters(listing, cat) {
+// opts.size: 일괄등록 엑셀은 옵션 한 줄마다 그 사이즈의 값 하나만 넣습니다.
+export function searchFilters(listing, cat, { size = null } = {}) {
   if (!cat) return []
   const has = new Set(cat.search || []), out = [], put = (name, value) => { if (has.has(name) && value) out.push({ name, value }) }
   put('성별', '여성')
   const keys = listing.sizeTable?.keys || [], rows = listing.sizeTable?.rows || [], sizeAt = keys.indexOf('size')
-  const col = key => { const i = keys.indexOf(key); if (i < 0) return ''; const vals = rows.map(r => [r[sizeAt] || '', String(r[i] || '').trim()]).filter(([, v]) => v && v !== '—'); if (!vals.length) return ''; return vals.length === 1 ? vals[0][1] : vals.map(([s, v]) => `${s} ${v}`).join(' / ') }
+  const col = key => { const i = keys.indexOf(key); if (i < 0) return ''; const vals = rows.map(r => [r[sizeAt] || '', String(r[i] || '').trim()]).filter(([s, v]) => v && v !== '—' && (size == null || s === size || (rows.length === 1 && size === 'FREE'))); if (!vals.length) return ''; return vals.length === 1 ? vals[0][1] : vals.map(([s, v]) => `${s} ${v}`).join(' / ') }
   const pants = String(listing.garmentType || '').endsWith('pants')
   if (pants) { put('하의 실측 총장 (cm)', col('length')); put('허리 실측 너비 (cm)', col('waist')); put('엉덩이 실측 너비 (cm)', col('hip')); put('밑위 길이', col('rise')) }
   else { put('상의 실측 총장 (cm)', col('length')); put('가슴 실측 너비 (cm)', col('chest')); put('실측 총 길이 (cm)', col('length')) }

@@ -48,6 +48,23 @@ export const TAG_ALLOWED = /[^0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ!@#$%^&*\-+;:'.]/g
 // [확인 못 함] WING 상품 등록 화면 순서. 사장님 캡처를 받으면 이 배열만 바꿉니다. (024: 검색필터 행 추가)
 export const WING_ORDER = ['category', 'displayName', 'registerName', 'brand', 'maker', 'options', 'mainImage', 'extraImages', 'detail', 'tags', 'searchFilters', 'notices', 'shipping', 'returns']
 export const WING_LABEL = { category: '카테고리', displayName: '노출상품명', registerName: '등록상품명', brand: '브랜드', maker: '제조사', options: '옵션', mainImage: '대표 이미지', extraImages: '추가 이미지', detail: '상세설명', tags: '검색어', searchFilters: '검색필터', notices: '상품정보제공고시', shipping: '배송', returns: '반품·교환' }
+// 025 WING 일괄등록 양식(coupang_sellertool_upload_example_V4.6, 팀장 확인): 4행까지 머리글, 5행부터 옵션 하나당 한 행. 열 번호는 0부터(A=0).
+// 이 앱은 xlsm을 직접 쓰지 않고(매크로·드롭다운 보존), 5행 A칸부터 붙여 넣을 탭 구분 줄만 만듭니다.
+export const BULK = {
+  width: 125,               // A~DU
+  category: 0, name: 1, saleStart: 2, saleEnd: 3, condition: 4, conditionNote: 5, brand: 6, maker: 7, tags: 8,
+  buyPairs: [9, 6],         // J~U 구매옵션 유형/값 6쌍
+  searchPairs: [21, 20],    // V~BI 검색옵션 유형/값 20쌍
+  price: 61, fee: 62, listPrice: 63, stock: 64, leadTime: 65, maxBuy: 66, maxBuyDays: 67,
+  adult: 68, tax: 69, parallel: 70, overseas: 71, sku: 72, model: 73, barcode: 74,
+  certs: [75, 3, 4],        // BX~CI 인증 3묶음(묶음당 4칸) — 칸 뜻은 [확인 못 함], 첫 칸에만 '대상아님'
+  message: 87, noticeCategory: 88, notices: [89, 14], // CK 고시 카테고리, CL~CY 고시값 1~14
+  mainImage: 103, mainImageRect: 104, extraImages: 105, detailImages: 109,
+  // DG~DM 구비서류, DN~DU 물류·시즌·증정품(로켓·제트용으로 보임) — 비움 [확인 못 함]
+}
+export const BULK_FIXED = { adult: 'N', tax: 'Y', parallel: 'N', overseas: 'N', barcode: '[바코드없음]온라인 판매를 위한 소규모 제작 상품임', cert: '인증∙신고 등 대상아님', noticeCategory: '의류' }
+// [확인 못 함] 상품상태 칸 값(양식 드롭다운 확인 전). 판매 시작·종료일, 출고 리드타임은 비움(사장님 입력).
+export const BULK_CONDITION = '새상품'
 export const BRAND = '브랜드 없음'   // 사장님 결정(바꿀 수 없음)
 // WING 구매옵션 이름(확인됨: '전체 카테고리 입력정보' 엑셀, 여성의류 49개 모두 같음). 순서는 [사이즈, 색상].
 export const OPTION_NAMES = ['패션의류/잡화 사이즈', '색상']
@@ -58,7 +75,7 @@ export const ORIGINS = ['한국', '중국', '베트남']
 // 판매자 공통값(값은 브라우저·드라이브에만, 코드에는 칸 정의만)
 export const SELLER_FIELDS = [
   ['maker', '제조자·수입자 표기', true], ['warranty', '품질보증기준', true], ['as', 'A/S 책임자와 전화번호', true],
-  ['shipFrom', '출고지 이름', true], ['returnTo', '반품지 이름', true], ['shipMode', '배송비 방식', true], ['shipFee', '배송비 금액(원)', false], ['freeOver', '무료 기준 금액(원)', false],
+  ['shipFrom', '출고지 이름', true], ['returnTo', '반품지 이름', true], ['leadDays', '출고 소요일(주문~출고, 일)', true], ['shipMode', '배송비 방식', true], ['shipFee', '배송비 금액(원)', false], ['freeOver', '무료 기준 금액(원)', false],
   ['returnFee', '반품 배송비(편도, 원)', true], ['exchangeFee', '교환 배송비(왕복, 원)', true], ['guide', '배송·교환 안내 문구', true], ['colorNote', '색 차이 안내 한 줄', false],
 ]
 export const SHIP_MODES = [['free', '무료'], ['conditional', '조건부 무료'], ['paid', '유료']]

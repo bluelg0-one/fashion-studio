@@ -6,7 +6,7 @@ import {buildListing} from '../src/utils/listing.js';
 import {nameCandidates, nameProblems, tagCandidates, notices, toCoupang, checkCoupang, optionCsv, NEED} from '../src/utils/coupangListing.js';
 import {WING_ORDER, BRAND} from '../src/utils/coupangRules.js';
 // 022 쿠팡 등록 묶음(계산만, 쿠팡 API·유료 호출 없음). 판매자 공통값은 가짜 값만 씁니다.
-const FAKE_SELLER={maker:'상세페이지 참조',warranty:'관련 법 및 소비자분쟁해결기준에 따름',as:'고객센터 010-0000-0000',shipFrom:'출고지(가짜)',returnTo:'반품지(가짜)',shipMode:'paid',shipFee:1000,returnFee:1000,exchangeFee:2000,guide:'교환·반품 안내(가짜)'};
+const FAKE_SELLER={maker:'상세페이지 참조',warranty:'관련 법 및 소비자분쟁해결기준에 따름',as:'고객센터 010-0000-0000',shipFrom:'출고지(가짜)',returnTo:'반품지(가짜)',shipMode:'paid',shipFee:1000,returnFee:1000,exchangeFee:2000,guide:'교환·반품 안내(가짜)',leadDays:2};
 const product=(id,color,{sizes=['S','M'],extra={}}={})=>({id,name:`니트 ${color}`,data:{garment:'long-top',texts:{colorName:color,material:'',care:'',intro:''},
  sizeRows:{'long-top':sizes.map(s=>({size:s,chest:'50',length:'60'}))},slots:{hero:{id:'hero',image:'data:image/png;base64,H'},back:{id:'back',image:'data:image/png;base64,B'}},...extra}});
 test('022 buildListing: 2 colours × 2 sizes → 4 variants; empty values stay empty (no invented material/origin/price)',()=>{
@@ -82,7 +82,7 @@ test('022 public repo guard: only the fake phone 010-0000-0000 appears in code/t
  const bad=[];for(const f of files){const t=readFileSync(f,'utf8');for(const m of t.matchAll(/0\d{1,2}-\d{3,4}-\d{4}/g))if(m[0]!=='010-0000-0000')bad.push(`${f}: ${m[0]}`);}
  assert.deepEqual(bad,[],'실제 전화번호 형식 금지');
 });
-import {sellerProblems, sellerForListing, cleanNumber, newerSeller} from '../src/utils/sellerProfile.js';
+import {sellerProblems, sellerForListing, cleanNumber, newerSeller, emptySeller} from '../src/utils/sellerProfile.js';
 test('022-2 seller profile: required fields reported, numbers only, phone format warning, merge newer, numbers converted for the listing',()=>{
  const empty=sellerProblems({});assert.ok(empty.missing.length>=9);
  const full=sellerProblems({...FAKE_SELLER});assert.deepEqual(full.missing,[]);assert.deepEqual(full.warn,[]);
@@ -90,6 +90,10 @@ test('022-2 seller profile: required fields reported, numbers only, phone format
  assert.ok(sellerProblems({...FAKE_SELLER,as:'고객센터'}).warn.length===1,'전화번호 형식 경고');
  assert.equal(cleanNumber('3,000원'),'3000');
  const L=sellerForListing({...FAKE_SELLER,shipFee:'1000',freeOver:''});assert.equal(L.shipFee,1000);assert.equal(L.freeOver,null);assert.equal(L.colorNote,null);
+ // 025 출고 소요일: 필수, 1 이상(0·빈칸은 빠진 것), 기본값 없음
+ for(const v of ['','0',null])assert.ok(sellerProblems({...FAKE_SELLER,leadDays:v}).missing.some(m=>m.key==='leadDays'),`leadDays ${v}`);
+ assert.equal(sellerForListing({...FAKE_SELLER,leadDays:'0'}).leadDays,null);assert.equal(sellerForListing({...FAKE_SELLER,leadDays:'3'}).leadDays,3);
+ assert.equal(emptySeller().leadDays,undefined,'기본값 없음');
  assert.equal(newerSeller({at:5,maker:'a'},{at:9,maker:'b'}).maker,'b');assert.equal(newerSeller({at:9,maker:'a'},{at:5,maker:'b'}).maker,'a');
 });
 import {documentBlocks} from '../src/utils/studioDocument.js';
@@ -188,4 +192,47 @@ test('024 search filters: only known values and only names the category has (gen
  assert.match(row.value,/상의 실측 총장 \(cm\): S 60 \/ M 60/);assert.match(row.tip,/비우면 노출 기회/);
  assert.equal(toCoupang(L,{name:'여성 가디건'}).sheet.find(r=>r.key==='searchFilters').need,true,'카테고리 없으면 비움');
  assert.ok(conv.coupangDraft.items[0].attributes.some(a=>a.attributeTypeName==='패션의류/잡화 사이즈'));
+});
+
+// 025 WING 일괄등록 엑셀 붙여넣기 줄(양식 V4.6, 팀장 확인 열 위치)
+import {bulkRows, bulkTsv, bulkMissing} from '../src/utils/coupangListing.js';
+import {BULK} from '../src/utils/coupangRules.js';
+const colIdx=s=>[...s].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0)-1;
+test('025 column constants match the template letters (A..DU = 125 columns)',()=>{
+ const want={category:'A',name:'B',saleStart:'C',saleEnd:'D',condition:'E',brand:'G',maker:'H',tags:'I',price:'BJ',fee:'BK',listPrice:'BL',stock:'BM',leadTime:'BN',adult:'BQ',tax:'BR',parallel:'BS',overseas:'BT',sku:'BU',model:'BV',barcode:'BW',message:'CJ',noticeCategory:'CK',mainImage:'CZ',mainImageRect:'DA',extraImages:'DB',detailImages:'DF'};
+ for(const [k,l] of Object.entries(want))assert.equal(BULK[k],colIdx(l),`${k}=${l}`);
+ assert.equal(BULK.width,colIdx('DU')+1);
+ assert.deepEqual([BULK.buyPairs[0],BULK.buyPairs[0]+BULK.buyPairs[1]*2-1],[colIdx('J'),colIdx('U')]);
+ assert.deepEqual([BULK.searchPairs[0],BULK.searchPairs[0]+BULK.searchPairs[1]*2-1],[colIdx('V'),colIdx('BI')]);
+ assert.deepEqual([BULK.certs[0],BULK.certs[0]+BULK.certs[1]*BULK.certs[2]-1],[colIdx('BX'),colIdx('CI')]);
+ assert.deepEqual([BULK.notices[0],BULK.notices[0]+BULK.notices[1]-1],[colIdx('CL'),colIdx('CY')]);
+});
+test('025 bulk rows: one row per option, 125 cells, values in the right columns, per-size search values, image file names, unknown cells empty',()=>{
+ const a=product('p-bulk001','아이보리',{extra:{coupang:{categoryPath:'패션의류잡화>여성패션>여성의류>티셔츠>여성 긴소매',categoryCode:'79381',origin:'중국',madeAt:'2026-10',parts:{season:'가을'},
+  prices:{'p-bulk001|S':{price:29000,listPrice:39000,stock:3},'p-bulk001|M':{price:29000,stock:2},'p-bulk002|S':{price:29000,stock:1},'p-bulk002|M':{price:29000,stock:1}}},texts:{colorName:'아이보리',material:'면 100%(가짜)',care:'손세탁(가짜)'}}});
+ a.data.sizeRows['long-top']=[{size:'S',chest:'48',length:'60'},{size:'M',chest:'50',length:'62'}];
+ const b=product('p-bulk002','네이비');
+ const L=buildListing(a,[b],FAKE_SELLER),cat=byCode(CATS,'79381'),conv=toCoupang(L,{name:'여성 라운드넥 긴팔 티셔츠',tags:['긴팔티','가을티셔츠']},{category:cat});
+ const rows=bulkRows(L,conv,{category:cat,categoryData:CATS,extraCount:3,detailCount:2});
+ assert.equal(rows.length,4);assert.ok(rows.every(r=>r.length===125));
+ const r=rows[0],at=l=>r[colIdx(l)];
+ assert.equal(at('A'),'[79381] 패션의류잡화>여성패션>여성의류>티셔츠>여성 긴소매');assert.equal(at('B'),'여성 라운드넥 긴팔 티셔츠');
+ assert.equal(at('C'),'');assert.equal(at('D'),'');assert.equal(at('E'),'새상품');assert.equal(at('G'),'브랜드 없음');assert.equal(at('H'),FAKE_SELLER.maker);assert.equal(at('I'),'긴팔티/가을티셔츠');
+ assert.deepEqual([at('J'),at('K'),at('L'),at('M'),at('N')],['패션의류/잡화 사이즈','S','색상','아이보리','']);
+ const pairs=[];for(let i=colIdx('V');i<=colIdx('BI');i+=2)if(r[i])pairs.push([r[i],r[i+1]]);
+ assert.deepEqual(Object.fromEntries(pairs)['상의 실측 총장 (cm)'],'60','S 줄은 S 값만');assert.equal(Object.fromEntries(pairs)['사용계절'],'가을');
+ const m=rows[1],mp={};for(let i=colIdx('V');i<=colIdx('BI');i+=2)if(m[i])mp[m[i]]=m[i+1];assert.equal(mp['상의 실측 총장 (cm)'],'62','M 줄은 M 값');
+ assert.deepEqual([at('BJ'),at('BK'),at('BL'),at('BM'),at('BN')],['29000','','39000','3','2']);
+ assert.deepEqual([at('BQ'),at('BR'),at('BS'),at('BT')],['N','Y','N','N']);assert.match(at('BU'),/^bulk00-아이보리-S$/);assert.match(at('BW'),/^\[바코드없음\]/);
+ assert.equal(at('BX'),'인증∙신고 등 대상아님');assert.equal(at('CB'),'인증∙신고 등 대상아님');assert.equal(at('CF'),'인증∙신고 등 대상아님');
+ assert.equal(at('CK'),'의류');assert.deepEqual(r.slice(colIdx('CL'),colIdx('CL')+9),conv.notices.map(n=>n.value||''));assert.equal(at('CU'),'');
+ assert.equal(at('BN'),'2','출고 리드타임 = 판매자 공통값 출고 소요일');
+ assert.equal(at('CZ'),'bulk00_옵션_아이보리.jpg');assert.equal(at('DA'),'');assert.equal(at('DB'),'bulk00_추가_01.jpg,bulk00_추가_02.jpg,bulk00_추가_03.jpg');assert.equal(at('DF'),'bulk00_상세_01.jpg,bulk00_상세_02.jpg');
+ assert.equal(rows[2][colIdx('M')],'네이비');assert.equal(rows[2][colIdx('CZ')],'bulk00_옵션_네이비.jpg','다른 색도 이 상품 코드');
+ for(const l of ['DG','DM','DN','DU'])assert.equal(at(l),'',`${l} 비움`);
+ const tsv=bulkTsv(rows);assert.equal(tsv.split('\n').filter(Boolean).length,4);assert.ok(tsv.split('\n')[0].split('\t').length===125);assert.doesNotMatch(tsv.replace(/\t/g,''),/\r/);
+ assert.deepEqual(bulkMissing(rows),[]);
+ const noCat=bulkRows(buildListing(b,[],FAKE_SELLER),toCoupang(buildListing(b,[],FAKE_SELLER),{name:'여성 니트'}),{});
+ assert.deepEqual(bulkMissing(noCat),['카테고리','판매가격','재고수량']);
+ const noLead=buildListing(a,[b],sellerForListing({...FAKE_SELLER,leadDays:''}));assert.ok(bulkMissing(bulkRows(noLead,toCoupang(noLead,{name:'여성 가디건'},{category:cat}),{category:cat,categoryData:CATS})).some(m=>/출고리드타임/.test(m)));
 });
