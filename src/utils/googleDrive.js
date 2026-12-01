@@ -341,3 +341,20 @@ export async function listTempCuts(productId) {
   const r=await call(`${API}/files?q=${q(query)}&fields=${q('files(id,modifiedTime,appProperties)')}&pageSize=200&spaces=drive`);
   return ((await r.json()).files||[]).map(f=>({id:f.id,modifiedTime:f.modifiedTime,...(f.appProperties||{})}));
 }
+
+// ---- 판매자 공통값(022): 작업 폴더 / 두손_판매자공통값.json ----
+export const SELLER_FILE_NAME='두손_판매자공통값.json';
+async function sellerFile(folderId) {
+  const query=`'${esc(folderId)}' in parents and appProperties has { key='fashionStudio' and value='sellerprofile' } and trashed=false`;
+  return ((await (await call(`${API}/files?q=${q(query)}&fields=${q('files(id)')}&spaces=drive`)).json()).files||[])[0]||null;
+}
+export async function loadSellerProfile(folderId) {
+  const f=await sellerFile(folderId);if(!f)return null;
+  try {const v=await (await call(`${API}/files/${q(f.id)}?alt=media`)).json();return v&&typeof v==='object'?v:null;} catch {return null;}
+}
+export async function saveSellerProfile(folderId,data) {
+  const f=await sellerFile(folderId);
+  const meta={name:SELLER_FILE_NAME,mimeType:'application/json',appProperties:{fashionStudio:'sellerprofile'}};
+  if(!f)meta.parents=[folderId];
+  return uploadBlob(meta,new Blob([JSON.stringify(data)],{type:'application/json'}),f?.id);
+}

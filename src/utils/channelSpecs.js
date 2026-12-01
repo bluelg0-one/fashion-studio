@@ -42,6 +42,9 @@ export const CHANNELS=[
       {role:'main',label:'대표 이미지',...SAFE_DEFAULT,maxCount:1},
       {role:'extra',label:'추가(상세) 이미지',...SAFE_DEFAULT,maxCount:9},
     ],
+    // 대표·추가: WING 안내(사장님 캡처, 2026-12) "권장 1,000×1,000(최소 500 이상) / 10MB 이하 JPG, PNG" — 앱은 더 엄격한 1000×1000·2MB로 만듭니다.
+    // 022 상세 이미지(상세페이지를 세로로 나눈 JPG): WING 안내(사장님 캡처) "권장 780px × 5,000px / 10MB 이하 JPG, PNG"(확인됨).
+    detail:{width:780,maxHeight:5000,maxBytes:10*MB,format:'image/jpeg'},
   },
   {
     id:'instagram',label:'인스타그램 피드',folder:'instagram',
