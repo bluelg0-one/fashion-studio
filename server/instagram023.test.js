@@ -59,6 +59,7 @@ test('023-6 default hashtags start with #wooahshop (v2); remembered value withou
  assert.equal(ensureBrand(''),BRAND_TAG);assert.equal(ensureBrand('#데일리룩'),'#wooahshop #데일리룩');assert.equal(ensureBrand('#데일리룩 #WOOAHSHOP'),'#데일리룩 #WOOAHSHOP');
  const t=tagSuggestions('long-pants',new Date(2026,8,10));assert.deepEqual(t.kind,['#슬랙스','#와이드팬츠','#데님팬츠']);assert.deepEqual(t.season,['#가을코디','#간절기코디']);
  assert.deepEqual(tagSuggestions('dress',new Date(2026,11,1)).season,['#겨울코디']);
+ assert.deepEqual(tagSuggestions('long-top').kind,['#티셔츠','#블라우스','#셔츠']);assert.deepEqual(tagSuggestions('short-top').kind,['#티셔츠','#블라우스','#셔츠']);assert.deepEqual(tagSuggestions('vest').kind,['#니트가디건']);
 });
 // 기본값 함수는 브라우저 모듈(localStorage)을 쓰므로 여기서는 직접 확인: defaultInstagram(true/false)
 test('023-6b defaultInstagram: v2 → #wooahshop + template new; v1 → 예전 기본값',async()=>{

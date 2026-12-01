@@ -56,7 +56,8 @@ export function keepFirstTags(text,max=IG_HASHTAG_LIMIT) {
 }
 export const ensureBrand=tags=>{const t=String(tags||'').trim();return hashtagsIn(t).some(x=>x.toLowerCase()===BRAND_TAG)?t:[BRAND_TAG,t].filter(Boolean).join(' ');};
 // A-5 추천 칩(앱에 고정된 목록, AI 호출 없음). 우리 옷 분류에는 스커트·아우터가 없어 그 칩은 아직 쓰이지 않습니다.
-const KIND_TAGS={'long-top':['#니트가디건','#블라우스','#셔츠'],'short-top':['#블라우스','#셔츠'],vest:['#니트가디건'],dress:['#원피스'],'long-pants':['#슬랙스','#와이드팬츠','#데님팬츠'],'short-pants':['#슬랙스','#데님팬츠'],skirt:['#스커트'],outer:['#코트','#자켓']};
+// 상의(긴팔·반팔)는 티셔츠일 수 있어 #니트가디건을 붙이지 않음(팀장 지시, 실제와 다른 태그 방지). #니트가디건은 조끼·가디건류에만.
+const KIND_TAGS={'long-top':['#티셔츠','#블라우스','#셔츠'],'short-top':['#티셔츠','#블라우스','#셔츠'],vest:['#니트가디건'],dress:['#원피스'],'long-pants':['#슬랙스','#와이드팬츠','#데님팬츠'],'short-pants':['#슬랙스','#데님팬츠'],skirt:['#스커트'],outer:['#코트','#자켓']};
 export const STYLE_TAGS=['#데일리룩','#출근룩','#오피스룩','#여성의류','#30대코디','#40대코디'];
 export function seasonTags(date=new Date()) {
   const m=date.getMonth()+1,s=m>=3&&m<=5?'#봄코디':m>=6&&m<=8?'#여름코디':m>=9&&m<=11?'#가을코디':'#겨울코디';
