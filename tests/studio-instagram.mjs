@@ -37,7 +37,7 @@ try{
  await page.getByLabel('인스타 해시태그').fill('#여성의류 #데일리룩 #긴팔티');
  const expected='레이어드 골지 라운드 긴팔티\n\n컬러 | 차콜\n사이즈 | FREE\n가격 | 6,000원 (무료배송)\n수량 | 5장 한정\n\n구매·문의는 DM 주세요 💌\n\n#여성의류 #데일리룩 #긴팔티';
  assert.equal(await page.getByLabel('인스타 캡션').inputValue(),expected);
- assert.match(await panel.locator('label',{hasText:'캡션'}).last().locator('small').textContent(),/해시태그 3\/30개/);
+ assert.match(await panel.locator('label',{hasText:'캡션'}).last().locator('small').textContent(),/해시태그 3\/5개/);
  await page.getByLabel('프로필 링크 구매 안내 넣기').check();
  assert.match(await page.getByLabel('인스타 캡션').inputValue(),/프로필 링크에서도 구매하실 수 있어요\./);
  await page.getByLabel('프로필 링크 구매 안내 넣기').uncheck();

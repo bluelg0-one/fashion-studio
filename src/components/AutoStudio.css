@@ -107,3 +107,18 @@
 .cp-checks{padding-left:18px}
 .coupang-panel textarea[aria-label="직접 복사"]{width:100%;min-height:80px}
 @media(max-width:600px){.cost{white-space:normal}}
+/* 023 인스타 캐러셀·캡션 틀(옷걸이 v2) */
+.ig-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.ig-chips button{padding:4px 10px;border-radius:14px;font-size:13px}
+.ig-chips button.on{background:#222;color:#fff}
+.ig-red{color:#b3261e}
+.ig-slides{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
+.ig-slides li{display:grid;grid-template-columns:56px 1fr auto auto auto;gap:6px;align-items:center;border:1px solid #e5e5e5;border-radius:8px;padding:4px 6px;min-width:0}
+.ig-slides li img,.ig-card{width:56px;height:70px;object-fit:contain;background:#fff;border:1px solid #eee}
+.ig-card{display:flex;align-items:center;justify-content:center;font-size:11px;letter-spacing:2px;color:#555}
+.ig-slides li.off{opacity:.45}
+.ig-slides li.over{opacity:.35;background:#fafafa}
+.ig-slide-name{min-width:0;overflow-wrap:anywhere}
+.ig-slide-name small{color:#777}
+.ig-ai{color:#8a4b00;font-size:11px}
+.ig-slides button{padding:2px 8px}
