@@ -92,3 +92,25 @@ test('022-2 seller profile: required fields reported, numbers only, phone format
  const L=sellerForListing({...FAKE_SELLER,shipFee:'1000',freeOver:''});assert.equal(L.shipFee,1000);assert.equal(L.freeOver,null);assert.equal(L.colorNote,null);
  assert.equal(newerSeller({at:5,maker:'a'},{at:9,maker:'b'}).maker,'b');assert.equal(newerSeller({at:9,maker:'a'},{at:5,maker:'b'}).maker,'a');
 });
+import {documentBlocks} from '../src/utils/studioDocument.js';
+import {initialSlots,newSizeRow} from '../src/utils/studioDocument.js';
+import {themeUnits,THEMES} from '../src/utils/detailThemes.js';
+test('022-3 쿠팡형 detail page: front → POINT → SIZE → back → colours + colour note → DETAIL → INFO → Model → shipping guide; no English line; plain 두손 베이직 unchanged',()=>{
+ const slots=initialSlots(true);slots.hero={...slots.hero,image:'data:image/png;base64,F'};slots.back={...slots.back,image:'data:image/png;base64,B'};
+ slots['d-neckline']={id:'d-neckline',label:'넥라인',enabled:true,image:'data:image/png;base64,N',derived:{from:'hero',detail:'neckline'}};
+ const texts={headline:'라운드 니트',intro:'소개',tagline:'Everyday knit',material:'(입력값)',care:'',fitNote:'',detailTitle:'Detail',sizeTitle:'Size',sizeNote:'단위 cm'};
+ const colors=[{name:'네이비',src:'data:a'},{name:'아이보리',src:'data:b'}];
+ const base={v2:true,layout:'dooson',slots,texts,garment:'long-top',rows:[newSizeRow()],colors,modelCuts:[{src:'data:m',enabled:true}]};
+ const seller={colorNote:'모니터 안내(가짜)',guide:'교환·반품 안내(가짜)',returnFee:1000,exchangeFee:2000};
+ const cp=documentBlocks({...base,variant:'coupang',point:{thickness:'보통',sheer:'',stretch:'약간',lining:'',memo:'메모(가짜)'},seller});
+ const seq=cp.map(b=>b.kind==='image'?(b.guide?'guide':b.src.split(',')[1]||b.src):b.kind==='table'?`table:${b.rows.map(r=>r[0]).join('/')}`:b.kind==='colors'?'colors':b.value);
+ assert.deepEqual(seq,['DOOSON','라운드 니트','소개','F','Point','table:두께감/신축성','메모(가짜)','Size','guide','table:—','단위 cm','B','Color choice','colors','모니터 안내(가짜)','Detail','N','Info','table:소재','Model','data:m','AI 모델 컷','배송·교환 안내','교환·반품 안내(가짜)','반품 배송비(편도) 1,000원 · 교환 배송비(왕복) 2,000원']);
+ assert.ok(!seq.includes('Everyday knit'),'영문 문구 없음');
+ const none=documentBlocks({...base,colors:[],variant:'coupang',point:{},seller:{colorNote:'안내'}}).map(b=>b.value||b.kind);
+ assert.ok(!none.includes('Point'),'POINT 모두 비면 생략');assert.ok(!none.includes('배송·교환 안내'),'안내 문구 비면 생략');
+ assert.ok(none.indexOf('안내')>none.indexOf('Size'),'1색이면 색 안내는 후면 아래');
+ // 기존 두손 베이직(variant 없음)은 그대로: 정면 → 영문 문구 → 후면 … POINT·배송 없음
+ const plain=documentBlocks(base).map(b=>b.value||b.kind);
+ assert.deepEqual(plain.slice(0,5),['DOOSON','라운드 니트','소개','image','Everyday knit']);assert.ok(!plain.includes('Point')&&!plain.includes('배송·교환 안내'));
+ assert.ok(themeUnits(cp,THEMES.dooson).length>10,'두손 베이직 테마로 그릴 수 있음');
+});
