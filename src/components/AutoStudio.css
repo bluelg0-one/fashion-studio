@@ -74,3 +74,35 @@
 .studio-workspace.single{grid-template-columns:minmax(0,1fr)}.mc-list{list-style:none;padding:0;margin:0;display:grid;gap:12px}.mc-list li{display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:start;border:1px solid #dce2e9;border-radius:8px;padding:10px}.mc-list img{width:110px;height:146px;object-fit:cover;background:#fff;border-radius:6px}.mc-list small{color:#637083}
 .restore-panel{border:1px solid #dce2e9;border-radius:10px;padding:14px 16px;margin:14px 0;background:#fafbfc}.restore-panel h3{font-size:16px;margin:0 0 8px}.restore-panel h3 small{font-weight:400;color:#637083;font-size:12px}.restore-row{margin:10px 0}.restore-compare{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}.restore-compare figure{margin:0;flex:0 1 240px}.restore-compare img{width:100%;border:1px solid #dce2e9;border-radius:6px;background:#dfe6ee}.restore-compare figcaption{font-size:12px;color:#5b6576}
 .seller-panel{background:#fff;border:1px solid #dce2e9;border-radius:12px;padding:12px 16px;margin:0 0 16px}.seller-panel summary{cursor:pointer;font-weight:700}.seller-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:4px 16px}.seller-grid label{margin:8px 0!important}.seller-grid textarea{min-height:80px}.seller-grid small{display:block;font-weight:400;color:#637083;font-size:12px}
+/* 022 쿠팡 등록 묶음 */
+.coupang-panel{min-width:0;overflow-wrap:anywhere}
+.coupang-panel h3{margin:18px 0 6px;font-size:15px}
+.coupang-panel h3 small{font-weight:400;color:#777}
+.coupang-panel img{max-width:100%;height:auto}
+.coupang-panel input,.coupang-panel select,.coupang-panel textarea{max-width:100%;box-sizing:border-box}
+.cp-red{color:#b3261e}
+.cp-members{list-style:none;padding:0;margin:0}
+.cp-part{display:grid;gap:4px;margin:6px 0}
+.cp-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cp-chips button{padding:4px 10px;border-radius:14px}
+.cp-chips button.on{background:#222;color:#fff}
+.cp-names{display:grid;gap:4px;margin-bottom:6px}
+.cp-point{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.cp-options input{width:6.5em}
+.cp-notices,.cp-sheet{width:100%;border-collapse:collapse;table-layout:fixed}
+.cp-notices th,.cp-sheet th{width:32%;text-align:left;vertical-align:top;font-weight:500;padding:6px 6px 6px 0}
+.cp-notices td,.cp-sheet td{padding:6px 0;vertical-align:top}
+.cp-sheet td:last-child{width:4.5em}
+.cp-sheet pre{margin:0;white-space:pre-wrap;word-break:break-all;font:inherit;font-size:13px}
+.cp-sheet tr.cp-red pre{color:#b3261e}
+.cp-sheet button{margin:2px 4px 2px 0}
+.cp-fix{margin-left:6px}
+.cp-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.cp-photos figure{margin:0;min-width:0}
+.cp-photos img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border:1px solid #e5e5e5}
+.cp-photos figcaption{font-size:12px;color:#555}
+.cp-photos .btn-row button{padding:2px 8px}
+.cp-main{grid-column:span 2}
+.cp-preview{display:flex;flex-direction:column;gap:2px;max-height:600px;overflow:auto;border:1px solid #e5e5e5}
+.cp-checks{padding-left:18px}
+.coupang-panel textarea[aria-label="직접 복사"]{width:100%;min-height:80px}

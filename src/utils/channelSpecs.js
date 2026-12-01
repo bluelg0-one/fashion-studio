@@ -42,6 +42,8 @@ export const CHANNELS=[
       {role:'main',label:'대표 이미지',...SAFE_DEFAULT,maxCount:1},
       {role:'extra',label:'추가(상세) 이미지',...SAFE_DEFAULT,maxCount:9},
     ],
+    // 022 쿠팡 등록 묶음의 상세 이미지(상세페이지를 세로로 나눈 JPG). [확인 못 함] 쿠팡 상세 이미지 폭·높이·용량 제한 — 여기만 고치면 됩니다.
+    detail:{width:860,maxHeight:3000,maxBytes:2*MB,format:'image/jpeg'},
   },
   {
     id:'instagram',label:'인스타그램 피드',folder:'instagram',

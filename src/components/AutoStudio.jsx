@@ -36,6 +36,8 @@ import {THEME_LIST, themeOf, renderThemed, themedHtml, NEW_PRODUCT_THEME, layout
 import ModelCutStudio from './ModelCutStudio.jsx';
 import ModelCutList from './ModelCutList.jsx';
 import SellerProfilePanel,{useSellerProfile} from './SellerProfilePanel.jsx';
+import CoupangPanel from './CoupangPanel.jsx';
+import {sellerForListing} from '../utils/sellerProfile.js';
 import {colorChoice, colorMembers, colorSuggestions, linkColor, unlinkColor} from '../utils/colorChoice.js';
 import {defaultInstagram} from '../utils/instagramExport.js';
 import {COST, Cost} from './Cost.jsx';
@@ -95,7 +97,7 @@ export default function AutoStudio({view='all'}) {
   const sellerState=useSellerProfile();   // 022 판매자 공통값(쿠팡 묶음)
   const [ready,setReady]=useState(null),[credits,setCredits]=useState(null),[retouch,setRetouch]=useState(DEFAULT_RETOUCH),[slots,setSlots]=useState(initialSlots),[fitEnabled,setFitEnabled]=useState(false);
   const [garment,setGarment]=useState('long-top'),[sizeRows,setSizeRows]=useState({});
-  const [texts,setTexts]=useState(defaultTexts),[shopee,setShopee]=useState(defaultShopee),[instagram,setInstagram]=useState(defaultInstagram),[docTheme,setDocTheme]=useState('basic');
+  const [texts,setTexts]=useState(defaultTexts),[shopee,setShopee]=useState(defaultShopee),[instagram,setInstagram]=useState(defaultInstagram),[docTheme,setDocTheme]=useState('basic'),[coupang,setCoupang]=useState({});
   // 수정할 곳 찾기 설정(이 브라우저에 기억): 민감도 · 넓은 상자 잘게 나누기
   const [defectOpts,setDefectOptsState]=useState(()=>{try{return {level:DEFAULT_DEFECT_LEVEL,engine2:'iopaint',stainAI:false,...JSON.parse(localStorage.getItem('fashion-studio-defects')||'{}')};}catch{return {level:DEFAULT_DEFECT_LEVEL,engine2:'iopaint',stainAI:false};}});
   const setDefectOpts=patchOpts=>setDefectOptsState(cur=>{const next={...cur,...patchOpts};try{localStorage.setItem('fashion-studio-defects',JSON.stringify(next));}catch{}return next;});
@@ -118,7 +120,7 @@ export default function AutoStudio({view='all'}) {
     try {await work();}catch(e){setError(e.message);setStep('중단됨 · 완료한 사진은 유지됩니다.');}
     finally {lock.current=false;setBusy(false);}
   }
-  const snapshot=()=>({slots,texts,garment,sizeRows,fitEnabled,retouch,shopee,instagram,docTheme,color:{ref:colorRef,strength:matchStrength},frame,detailReport,qa,modelCuts});
+  const snapshot=()=>({slots,texts,garment,sizeRows,fitEnabled,retouch,shopee,instagram,docTheme,color:{ref:colorRef,strength:matchStrength},frame,detailReport,qa,modelCuts,coupang});
   latest.current={id:productId,name:productName,data:snapshot()};
   async function applyProduct(product) {
     const d=product?.data||{};
@@ -127,7 +129,7 @@ export default function AutoStudio({view='all'}) {
     const nextSlots=Object.fromEntries(Object.entries(migrateSlots(d.slots)).map(([k,v])=>[k,v.derived===true&&!v.source?{...v,image:null,cutout:null,crop:null,derived:false,status:'empty'}:{...v,retouch:sanitizeRetouch(v.retouch)}]));
     setSlots(nextSlots);setTexts({...defaultTexts(),...d.texts});setGarment(d.garment||'long-top');setSizeRows(d.sizeRows||{});
     setFitEnabled(Boolean(d.fitEnabled));setRetouch(sanitizeRetouch(keepSavedHanger(d.retouch)));setShopee({...defaultShopee(),...d.shopee});setInstagram({...defaultInstagram(),...d.instagram});setDocTheme(themeOf(d.docTheme).id);
-    setDetailReport(d.detailReport||null);setQa(d.qa||null);setModelCuts(Array.isArray(d.modelCuts)?d.modelCuts:[]);setColorRef(d.color?.ref||null);setFrame({enabled:false,ratio:'3:4',margin:6,...d.frame});setMatchStrength(d.color?.strength??80);
+    setDetailReport(d.detailReport||null);setQa(d.qa||null);setModelCuts(Array.isArray(d.modelCuts)?d.modelCuts:[]);setCoupang(d.coupang&&typeof d.coupang==='object'?d.coupang:{});setColorRef(d.color?.ref||null);setFrame({enabled:false,ratio:'3:4',margin:6,...d.frame});setMatchStrength(d.color?.strength??80);
     setProductId(product.id);setProductName(product.name||'');setPreview(null);setSaveState('saved');
   }
   // 인자 없이 부르면 ‘화면의 최신 상태’를 저장하되, 저장 안 된 편집이 있을 때만 저장합니다.
@@ -160,7 +162,7 @@ export default function AutoStudio({view='all'}) {
     dirty.current=true;setSaveState('pending');clearTimeout(saveTimer.current);
     saveTimer.current=setTimeout(()=>saveNow(),800);
     return()=>clearTimeout(saveTimer.current);
-  },[slots,texts,garment,sizeRows,fitEnabled,retouch,shopee,instagram,docTheme,productName,colorRef,matchStrength,frame,detailReport,qa,modelCuts]);
+  },[slots,texts,garment,sizeRows,fitEnabled,retouch,shopee,instagram,docTheme,productName,colorRef,matchStrength,frame,detailReport,qa,modelCuts,coupang]);
   async function switchProduct(id) {
     if(id===productId)return;
     await task(async()=>{await saveNow();await applyProduct(await getProduct(id));setStep('상품을 불러왔습니다.');});
@@ -973,6 +975,19 @@ export default function AutoStudio({view='all'}) {
     const colors=layout?await colorChoice({id:productId,group,name:productName,colorName:texts.colorName,image:slots.hero?.image},colorStore):[];
     return documentBlocks({slots,fitEnabled,texts,garment,rows,layout,colors,name:productName,modelCuts});
   };
+  // 022 쿠팡형 상세(두손 베이직 구성 + POINT·배송 안내). 상세페이지 탭의 테마 선택과 상관없이 쿠팡 묶음에만 씁니다.
+  const coupangBlocks=async point=>{
+    const layout=layoutOf('dooson'),group=products.find(p=>p.id===productId)?.colorGroup||null;
+    const colors=await colorChoice({id:productId,group,name:productName,colorName:texts.colorName,image:slots.hero?.image},colorStore);
+    return documentBlocks({slots,fitEnabled,texts,garment,rows,layout,colors,name:productName,modelCuts,variant:'coupang',point,seller:sellerForListing(sellerState.seller)});
+  };
+  // 고시정보 '고치기 →': 소재·세탁·색·치수는 이 탭의 입력 칸, 제조자·보증·A/S는 판매자 공통값으로 이동
+  const gotoField=key=>{
+    if(['maker','warranty','as'].includes(key)){const el=document.querySelector('details.seller-panel');if(el){el.open=true;el.scrollIntoView({behavior:'smooth',block:'start'});}return;}
+    const label={material:'소재',care:'세탁',color:'이 상품 색 이름',size:'Size 제목'}[key];
+    const el=[...document.querySelectorAll('.studio-editor label, .editor-section label')].find(l=>l.textContent.trim().startsWith(label||'~'));
+    if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.querySelector('input,textarea')?.focus({preventScroll:true});}
+  };
   // 모델컷 탭에서 고른 컷을 '이 상품의 모델컷'으로 저장(017). aiGenerated·원본 결과 주소·엔진·구도·자른 위치를 함께 남깁니다.
   function saveModelCut(cut) {
     setModelCuts(cur=>[...cur,{id:'mc-'+(crypto.randomUUID?.()||Date.now().toString(36)),enabled:true,aiGenerated:true,at:new Date().toISOString(),...cut}]);setPreview(null);
@@ -1161,7 +1176,8 @@ export default function AutoStudio({view='all'}) {
       </section>
       <ShopeePanel logCost={logCost} shopee={shopee} setShopee={setShopee} slots={slots} fitEnabled={fitEnabled} garment={garment} rows={rows} texts={texts} ready={ready} task={task} setStep={setStep} api={api} productName={productName}/>
       <InstagramPanel instagram={instagram} setInstagram={setInstagram} slots={slots} fitEnabled={fitEnabled} rows={rows} texts={texts} task={task} setStep={setStep} productName={productName}/>
-      <ChannelExportPanel slots={slots} fitEnabled={fitEnabled} task={task} setStep={setStep} productName={productName}/></>}
+      <ChannelExportPanel slots={slots} fitEnabled={fitEnabled} task={task} setStep={setStep} productName={productName}/>
+      {HANGER_V2&&productId&&<CoupangPanel product={{id:productId,name:productName,data:{...snapshot(),instagram}}} coupang={coupang} setCoupang={setCoupang} seller={sellerState.seller} products={products} busy={busy} task={task} setStep={setStep} detailBlocks={coupangBlocks} onGoto={gotoField}/>}</>}
     </fieldset>{show('page')&&<aside className="studio-preview"><h2>완성 상세페이지</h2><p>편집 후 ‘전체 미리보기’를 누르면 저장되는 이미지와 같은 구성을 확인할 수 있습니다.</p>{pendingCount>0&&<p className="review-note">보정 전 사진 {pendingCount}장이 포함되어 있습니다. 배경 제거가 필요하면 보정을 먼저 실행하세요.</p>}{previewBusy?<p>미리보기를 만들고 있습니다…</p>:preview?<img src={preview} alt="완성 상세페이지 미리보기"/>:<div className="preview-placeholder"><span>01 대표 정면샷</span><span>02 Fit guide · 선택</span><span>03 Detail</span><span>04 Size</span><button disabled={busy||!slots.hero.image} onClick={()=>exportPng(true)}>전체 미리보기</button></div>}</aside>}</div>}
     {HANGER_V2&&<div className="modelcut-tab" style={{display:view==='modelcut'?'block':'none'}}><ModelCutStudio active={view==='modelcut'} product={{id:productId,name:productName,garment,front:slots.hero?.cutout||null,back:slots.back?.cutout||null}} onSaveCut={saveModelCut} savedCount={modelCuts.length}/></div>}
   </div>;
