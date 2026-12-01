@@ -45,14 +45,15 @@ export const SEASON_TAGS = { 봄: '봄', 여름: '여름', 가을: '가을', 겨
 export const USE_TAGS = { 출근: ['출근룩', '오피스룩'], 데일리: ['데일리룩'], 하객: ['하객룩'] }
 export const TAG_ALLOWED = /[^0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ!@#$%^&*\-+;:'.]/g
 
-// [확인 못 함] WING 상품 등록 화면 순서. 사장님 캡처를 받으면 이 배열만 바꿉니다.
-export const WING_ORDER = ['category', 'displayName', 'registerName', 'brand', 'maker', 'options', 'mainImage', 'extraImages', 'detail', 'tags', 'notices', 'shipping', 'returns']
-export const WING_LABEL = { category: '카테고리', displayName: '노출상품명', registerName: '등록상품명', brand: '브랜드', maker: '제조사', options: '옵션', mainImage: '대표 이미지', extraImages: '추가 이미지', detail: '상세설명', tags: '검색어', notices: '상품정보제공고시', shipping: '배송', returns: '반품·교환' }
+// [확인 못 함] WING 상품 등록 화면 순서. 사장님 캡처를 받으면 이 배열만 바꿉니다. (024: 검색필터 행 추가)
+export const WING_ORDER = ['category', 'displayName', 'registerName', 'brand', 'maker', 'options', 'mainImage', 'extraImages', 'detail', 'tags', 'searchFilters', 'notices', 'shipping', 'returns']
+export const WING_LABEL = { category: '카테고리', displayName: '노출상품명', registerName: '등록상품명', brand: '브랜드', maker: '제조사', options: '옵션', mainImage: '대표 이미지', extraImages: '추가 이미지', detail: '상세설명', tags: '검색어', searchFilters: '검색필터', notices: '상품정보제공고시', shipping: '배송', returns: '반품·교환' }
 export const BRAND = '브랜드 없음'   // 사장님 결정(바꿀 수 없음)
-// [확인 못 함] WING 옵션 이름(카테고리 메타정보로 확인 전)
-export const OPTION_NAMES = ['색상', '사이즈']
+// WING 구매옵션 이름(확인됨: '전체 카테고리 입력정보' 엑셀, 여성의류 49개 모두 같음). 순서는 [사이즈, 색상].
+export const OPTION_NAMES = ['패션의류/잡화 사이즈', '색상']
+export const OPTION_SIZE = OPTION_NAMES[0], OPTION_COLOR = OPTION_NAMES[1]
 // 고시정보(의류 9항목)
-export const NOTICE_ITEMS = [['material', '제품소재'], ['color', '색상'], ['size', '치수'], ['maker', '제조자·수입자'], ['origin', '제조국'], ['care', '세탁방법 및 취급시 주의사항'], ['madeAt', '제조연월'], ['warranty', '품질보증기준'], ['as', 'A/S 책임자와 전화번호']]
+export const NOTICE_ITEMS = [['material', '제품 소재'], ['color', '색상'], ['size', '치수'], ['maker', '제조자(수입자)'], ['origin', '제조국'], ['care', '세탁방법 및 취급시 주의사항'], ['madeAt', '제조연월'], ['warranty', '품질보증기준'], ['as', 'A/S 책임자와 전화번호']]
 export const ORIGINS = ['한국', '중국', '베트남']
 // 판매자 공통값(값은 브라우저·드라이브에만, 코드에는 칸 정의만)
 export const SELLER_FIELDS = [
