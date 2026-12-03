@@ -250,13 +250,14 @@ export default function AutoStudio({view='all'}) {
     let restore=null,out=px;
     if(alphaBefore){
       const removed=removedMask(alphaBefore,px);
-      if(options.restoreHanger===false)restore={status:'off',reason:'옷걸이 자리 복원 꺼짐',depthAfter:remainingDepth(px,removed)};
+      const top=!String(garment||'').endsWith('pants');   // 026: 상의면 뒷목 안쪽(옷걸이와 함께 지워진 뒷판)도 채움
+      if(options.restoreHanger===false)restore={status:'off',reason:'옷걸이 자리 복원 꺼짐',depthAfter:remainingDepth(px,removed,{top})};
       else {
-        const r=await restoreHanger(px,removed,{fill:fillTransparent,inpaintFn:async(img,mask)=>pixelsOf(await inpaint(dataUrlOf(img),[],iopUrl,{keepColors:true,mask:maskUrl(mask,img.width,img.height)}))});
+        const r=await restoreHanger(px,removed,{top,fill:fillTransparent,inpaintFn:async(img,mask)=>pixelsOf(await inpaint(dataUrlOf(img),[],iopUrl,{keepColors:true,mask:maskUrl(mask,img.width,img.height)}))});
         if(r.offline)setIop({ok:false});
         out=r.image;
-        restore={status:r.status,reason:r.reason,pixels:r.pixels,depthBefore:r.depthBefore,depthAfter:r.depthAfter,
-          ...(r.box&&r.status!=='none'?{before:cropUrl(px,r.box),after:r.status==='done'?cropUrl(out,r.box):null}:{})};
+        restore={status:r.status,reason:r.reason,pixels:r.pixels,neckPixels:r.neckPixels||0,depthBefore:r.depthBefore,depthAfter:r.depthAfter,
+          ...(r.box&&r.status!=='none'?{before:cropUrl(px,r.box),after:out!==px?cropUrl(out,r.box):null,marked:r.marked?cropUrl(r.marked,r.box):null}:{})};
       }
     }
     ctx.putImageData(out===px?px:new ImageData(out.data,out.width,out.height),0,0);
@@ -1101,7 +1102,8 @@ export default function AutoStudio({view='all'}) {
         <h3>옷걸이 자리 복원 <small>옷걸이를 지우면서 비어 버린, 옷걸이에 가려졌던 작은 부분만 주변 원단으로 채웁니다(내 PC IOPaint · 무료) · 색·무늬·모양은 바꾸지 않음</small></h3>
         {[slots.hero,slots.back].filter(s=>s?.hangerRestore).map(s=>{const r=s.hangerRestore,on=(s.retouch||retouch).restoreHanger!==false;return <div key={s.id} className="restore-row" data-restore={s.id}>
           <b>{s.label}</b> · <span className={r.status==='done'?'ok-tag':r.status==='review'?'off-tag':''}>{{done:'복원함',review:'확인 필요',none:'복원할 곳 없음',off:'꺼짐'}[r.status]||r.status}</span> <small>{r.reason}</small>
-          {r.before&&<div className="restore-compare"><figure><img src={r.before} alt={`${s.label} 복원 전`}/><figcaption>복원 전(옷걸이만 지움)</figcaption></figure>{r.after&&<figure><img src={r.after} alt={`${s.label} 복원 후`}/><figcaption>복원 후</figcaption></figure>}</div>}
+          {r.before&&<div className="restore-compare"><figure><img src={r.before} alt={`${s.label} 복원 전`}/><figcaption>복원 전(옷걸이만 지움)</figcaption></figure>{r.after&&<figure><img src={r.after} alt={`${s.label} 복원 후`}/><figcaption>복원 후</figcaption></figure>}{r.marked&&<figure><img src={r.marked} alt={`${s.label} AI로 채운 부분`}/><figcaption>AI로 채운 부분(빨간 테두리)</figcaption></figure>}</div>}
+          {r.neckPixels>0&&<p className="review-note">뒷목 안쪽(앞 목선 너머 뒷판 안쪽)은 옷걸이와 함께 지워진 자리라 IOPaint로 채웠습니다. 실제 옷과 같은지 위 비교로 확인하세요(다르면 아래 체크를 끄면 원래대로).</p>}
           <label className="check"><input type="checkbox" aria-label={`${s.label} 옷걸이 자리 복원`} checked={on} onChange={e=>{const nr={...(s.retouch||retouch),restoreHanger:e.target.checked};const nextSlots={...slots,[s.id]:{...s,retouch:nr}};setSlots(nextSlots);processPhotos(s.id,nextSlots);}}/>이 사진 옷걸이 자리 복원 (바꾸면 1차를 다시 만듭니다 · 저장된 누끼 재사용, 추가 비용 없음)</label>
         </div>;})}
       </section>}
