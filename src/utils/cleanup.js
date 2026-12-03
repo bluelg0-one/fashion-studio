@@ -275,24 +275,35 @@ export function restoreHook(img,src,wall) {
 }
 // ② 닫힌 틈의 벽 지우기: 누끼에 남은 '벽 색'(ΔE 12 이하)이고 옷 대표 색과 다른(ΔE 20 이상) 덩어리 중,
 //    둘레의 80% 이상이 불투명한 다른 것(옷·옷걸이)에 둘러싸인 것(닫힌 구멍)을 투명하게 합니다. 옷 색이 벽 색과 비슷하면 아무것도 하지 않습니다.
-export function clearWallPockets(img,wall) {
+// 026-4 옷 무늬 보호(실사진: 흰 벽 앞 아가일 니트의 크림 마름모 수십 개가 벽색 구멍으로 지워짐): 지울 후보 덩어리가 5개를 넘거나
+// 합이 옷 면적 3%를 넘으면 옷에 벽과 같은 색이 들어 있는 것으로 보고 하나도 지우지 않습니다(report.skipped). 지울지는 사장님이 '배경 직접 수정'으로.
+// 단, 둘레의 30% 이상이 어두운 무채색(검은 옷걸이)인 틈은 옷걸이와 옷 사이 벽이므로 예전처럼 지웁니다(개수·면적 계산에서 뺌).
+// (밝은 무채색까지 넣으면 하늘색·크림 무늬 둘레도 옷걸이로 보여 실사진에서 마름모가 다시 지워졌습니다.)
+export const WALL_POCKET={maxCount:5,maxShare:.03};
+export function clearWallPockets(img,wall,report={}) {
   const {data,width,height}=img,n=width*height,W=parseRgb(wall);
   let ref;try{ref=dominantLab(img);}catch{return 0;}
   const wl=rgbToLab(...W);if(Math.hypot(ref.L-wl[0],ref.a-wl[1],ref.b-wl[2])<20)return 0;
   const isWall=new Uint8Array(n);let opaque=0;
   for(let p=0;p<n;p++){if(data[p*4+3]<128)continue;opaque++;const l=rgbToLab(data[p*4],data[p*4+1],data[p*4+2]);if(Math.hypot(l[0]-wl[0],l[1]-wl[1],l[2]-wl[2])<=12)isWall[p]=1;}
-  const seen=new Uint8Array(n);let changed=0;
+  const seen=new Uint8Array(n),found=[];let changed=0;
   for(let s0=0;s0<n;s0++){
     if(!isWall[s0]||seen[s0])continue;
-    const comp=[],stack=[s0];seen[s0]=1;let border=0,closed=0;
+    const comp=[],stack=[s0];seen[s0]=1;let border=0,closed=0,hangerEdge=0;
     while(stack.length){const p=stack.pop();comp.push(p);const x=p%width,y=(p-x)/width;
       for(const q of [x>0?p-1:-1,x<width-1?p+1:-1,y>0?p-width:-1,y<height-1?p+width:-1]){
         if(q<0){border++;continue;}
         if(isWall[q]){if(!seen[q]){seen[q]=1;stack.push(q);}continue;}
-        border++;if(data[q*4+3]>=128)closed++;
+        border++;if(data[q*4+3]>=128){closed++;if(isNeutral(data[q*4],data[q*4+1],data[q*4+2]).dark)hangerEdge++;}
       }}
     if(comp.length<30||comp.length>opaque*.15||closed<border*.8)continue;
-    for(const p of comp)data[p*4+3]=0;changed+=comp.length;
+    // 검은 옷걸이와 옷 사이의 틈(013-B)은 무늬가 아니므로 개수·면적 계산에서 빼고 예전처럼 지웁니다.
+    if(hangerEdge>=closed*.3){for(const p of comp)data[p*4+3]=0;changed+=comp.length;continue;}
+    found.push(comp);
   }
+  const total=found.reduce((a,c)=>a+c.length,0);
+  report.pockets=found.length;report.share=opaque?total/opaque:0;
+  if(found.length>WALL_POCKET.maxCount||total>opaque*WALL_POCKET.maxShare){report.skipped=true;return changed;}
+  for(const comp of found){for(const p of comp)data[p*4+3]=0;changed+=comp.length;}
   return changed;
 }
