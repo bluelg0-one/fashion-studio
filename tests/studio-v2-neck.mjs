@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const REAL=process.env.REAL_IOPAINT==='1';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined,headless:true,args:['--no-sandbox']});
 try{
- const page=await (await browser.newContext({viewport:{width:1440,height:1000}})).newPage();
+ const page=await (await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true})).newPage();
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('about:blank');
  const K=2.6;
@@ -57,6 +57,18 @@ try{
  let [neck,body]=await probe([[300,150],[300,400]]);
  assert.ok(!isBg(neck),`뒷목 안쪽 채움 ${neck}`);assert.ok(!isBg(body));
  assert.ok(inpaints>=1);
+ // 빨간 테두리는 비교 화면에만: 최종본(화면)·완성본 PNG 다운로드·채널별 ZIP 사진에 빨간 픽셀이 없음
+ const redIn=async url=>page.evaluate(async u=>{const im=new Image();im.src=u;await im.decode();const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext('2d');g.drawImage(im,0,0);const d=g.getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]>200&&d[i+1]<80&&d[i+2]<80)n++;return n;},url);
+ assert.equal(await redIn(await page.locator('[data-slot="hero"] .final-zone img').getAttribute('src')),0,'최종본에 빨간 테두리 없음');
+ const stage=await page.evaluate(()=>[...document.querySelectorAll('[data-slot="hero"] img')].map(i=>i.src).filter(s=>s.startsWith('data:')||s.startsWith('blob:')));
+ for(const u of stage)assert.equal(await redIn(u),0,'정면 칸 모든 사진(원본·1차·최종)에 빨간 테두리 없음');
+ await page.getByRole('tab',{name:'상세페이지',exact:true}).click();
+ const [dl]=await Promise.all([page.waitForEvent('download',{timeout:120000}),page.getByRole('button',{name:/채널별 묶음 다운로드/}).click()]);await idle();
+ const JSZip=(await import('jszip')).default,{readFile}=await import('node:fs/promises');
+ const zip=await JSZip.loadAsync(await readFile(await dl.path()));let checked=0;
+ for(const f of Object.keys(zip.files).filter(f=>f.endsWith('.jpg'))){assert.equal(await redIn('data:image/jpeg;base64,'+await zip.file(f).async('base64')),0,`채널 사진 ${f}에 빨간 테두리 없음`);checked++;}
+ assert.ok(checked>0,'채널 사진 검사');
+ await page.getByRole('tab',{name:'원본 보정',exact:true}).click();
  // IOPaint 꺼짐 → 경고만(흰 자리 그대로), 유료 대체 없음
  const before=retouches;iopaintOn=false;
  await panel.getByLabel('옷걸이 정면 옷걸이 자리 복원').uncheck();await idle();
@@ -65,5 +77,5 @@ try{
  [neck]=await probe([[300,150]]);assert.ok(isBg(neck),`IOPaint 꺼지면 흰 자리 그대로 ${neck}`);
  assert.equal(retouches,before,'유료 호출 없음');
  assert.deepEqual(errors,[]);
- console.log(`PASS: 026 back-neck inner area (${REAL?'real IOPaint':'mock IOPaint'}) — not skipped as too wide, filled (AI로 채운 부분, red outline ${red}px), note shown; IOPaint off → 확인 필요 and the white area stays, no paid calls`);
+ console.log(`PASS: 026 back-neck inner area (${REAL?'real IOPaint':'mock IOPaint'}) — not skipped as too wide, filled (AI로 채운 부분, red outline ${red}px in the compare view only — none in the final cut, slot images or ${checked} channel ZIP photos), note shown; IOPaint off → 확인 필요 and the white area stays, no paid calls`);
 }finally{await browser.close();}
