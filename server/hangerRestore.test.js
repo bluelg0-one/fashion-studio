@@ -79,3 +79,54 @@ test('020 QA "옷걸이 자리 패임": remaining dent depth from the restore re
  assert.equal(keyOf(null).status,'na');
  assert.ok(!checkCut({final:img}).some(c=>c.key==='hanger_dent'),'남기기 설정에는 없음');
 });
+
+// 026 실사진 피드백(아가일 니트 정면): 고리·목 부분을 지우며 앞 목선 너머로 보이던 뒷판 안쪽까지 빠짐 → '너무 넓어 건너뜀'.
+// 합성: 앞 목선(넥라인) 안쪽에 뒷판(조금 어두운 니트)이 보이고, 고리 줄기가 그 위를 지남. 옷걸이 지우기가 뒷판 안쪽까지 지운 상태를 만듭니다.
+import {neckBands, outlineMask, RESTORE} from '../src/utils/hangerRestore.js';
+function neckShot(){const W=600,H=800,img={width:W,height:H,data:new Uint8ClampedArray(W*H*4)},before=new Uint8Array(W*H);
+ const rect=(x0,y0,x1,y1,c,a=255)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)img.data.set([...c,a],(y*W+x)*4);};
+ rect(140,112,460,760,IVORY);rect(225,112,375,200,[226,218,202]);   // 몸판 + 앞 목선 너머 뒷판 안쪽(조금 어두움)
+ rect(297,30,302,111,SILVER);rect(190,104,410,111,BROWN);          // 고리 줄기·바(옷 위)
+ for(let p=0;p<W*H;p++)before[p]=img.data[p*4+3];
+ // 옷걸이 지우기 결과: 고리·바 + 뒷판 안쪽(목선 안쪽 전체)이 투명
+ for(let p=0;p<W*H;p++){const x=p%W,y=(p-x)/W;if(isHanger(img.data,p*4)||(x>=225&&x<=375&&y>=112&&y<=200))img.data[p*4+3]=0;}
+ return {img,removed:removedMask(before,img)};}
+test('026 cause: back-neck inner area removed with the hook is > 3% of the garment → old rule skips everything (reproduces "너무 넓어 건너뜀")',async()=>{
+ const {img,removed}=neckShot();
+ const r=restoreMask(img,removed);assert.ok(r.tooBig,'예전 규칙: 너무 넓음');
+ const old=await restoreHanger(img,removed,{inpaintFn:async s=>s,fill:fillTransparent});
+ assert.equal(old.status,'review');assert.match(old.reason,/너무 넓어 건너뜀/);
+});
+test('026 neck mask (tops): the area under the shoulder-to-shoulder curve inside the front neckline is the back-neck inner area; filled even when large; others keep the 3% rule',()=>{
+ const {img,removed}=neckShot(),r=restoreMask(img,removed,RESTORE,{top:true});
+ assert.ok(!r.tooBig&&!r.neckTooBig);assert.ok(r.neckPixels>img.width*img.height*0.02,`뒷목 ${r.neckPixels}px`);
+ const N=(x,y)=>r.neck[y*600+x];
+ for(const [x,y] of [[300,130],[240,190],[360,150],[300,199]])assert.equal(N(x,y),1,`뒷목 안쪽 ${x},${y}`);
+ assert.equal(N(300,100),0,'옷 위로 나온 고리 자리는 아님');assert.equal(N(300,205),0,'몸판은 그대로');
+ assert.ok(r.dents.some(d=>d.neck));
+ // 옷걸이와 상관없는 원래 목 구멍(지운 픽셀 없음)은 상의여도 채우지 않음 — 020 앞판 그대로
+ const f=prep(),r2=restoreMask(f.img,f.removed,RESTORE,{top:true});assert.equal(r2.neck[130*600+300]|r2.mask[130*600+300],0,'원래 목 구멍');
+ // 하의(top 없음)는 예전 규칙
+ assert.equal(restoreMask(img,removed).neckPixels,0);
+});
+test('026 fill: neck filled with IOPaint in top→bottom bands, opaque, outline marked; gray blob → reverted (white hole stays) + 확인 필요; IOPaint off → warning only',async()=>{
+ const {img,removed}=neckShot();let calls=[];
+ const lama=async(src,mask)=>{calls.push(mask.reduce((a,v)=>a+v,0));return src;};
+ const ok=await restoreHanger(img,removed,{top:true,inpaintFn:lama,fill:fillTransparent});
+ assert.equal(ok.status,'done',ok.reason);assert.match(ok.reason,/뒷목 안쪽 \d+px — AI로 채운 부분/);assert.ok(ok.neckPixels>0);
+ assert.equal(A(ok.image,300,150),255);assert.equal(A(img,300,150),0,'원본은 안 바뀜');
+ assert.ok(calls.length>=1);assert.equal(calls.reduce((a,b)=>a+b,0),ok.pixels+ok.neckPixels,'보낸 마스크 합 = 채운 픽셀(작은 자리 + 뒷목 띠)');
+ const red=(x,y)=>{const i=(y*600+x)*4;return [...ok.marked.data.slice(i,i+3)].join()==='230,40,40';};
+ assert.ok(red(225,150)||red(226,150),'테두리 빨강');assert.ok(!red(300,150),'안쪽은 그대로');
+ // 띠: 200줄 → 위→아래 3띠
+ const tall=new Uint8Array(600*800);for(let y=100;y<300;y++)tall[y*600+300]=1;
+ const bands=neckBands(tall,600);assert.equal(bands.length,3);assert.ok(bands[0][100*600+300]&&bands[2][299*600+300]);
+ // 회색 덩어리 → 뒷목 되돌림
+ const pink=neckShot();for(let p=0;p<pink.img.width*pink.img.height;p++)if(pink.img.data[p*4+3])pink.img.data.set([190,95,115],p*4);
+ const grayNeck=async(src,mask)=>{const o={...src,data:new Uint8ClampedArray(src.data)};if(mask[150*600+300])for(let p=0;p<mask.length;p++)if(mask[p])o.data.set([128,128,128],p*4);return o;};
+ const bad=await restoreHanger(pink.img,pink.removed,{top:true,inpaintFn:grayNeck,fill:fillTransparent});
+ assert.equal(bad.status,'review');assert.match(bad.reason,/뒷목 안쪽 복원 검사 불합격 → 되돌림/);assert.equal(A(bad.image,300,150),0,'흰 자리 그대로');
+ const off=await restoreHanger(img,removed,{top:true,inpaintFn:async()=>{throw Object.assign(new Error('x'),{offline:true});},fill:fillTransparent});
+ assert.equal(off.status,'review');assert.match(off.reason,/PC IOPaint 필요/);assert.equal(A(off.image,300,150),0);
+ assert.ok(outlineMask(img,new Uint8Array(600*800)).data.every((v,i)=>v===img.data[i]),'빈 마스크면 그대로');
+});
