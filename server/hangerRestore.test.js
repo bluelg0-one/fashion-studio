@@ -118,6 +118,7 @@ test('026 fill: neck filled with IOPaint in top→bottom bands, opaque, outline 
  assert.ok(calls.length>=1);assert.equal(calls.reduce((a,b)=>a+b,0),ok.pixels+ok.neckPixels,'보낸 마스크 합 = 채운 픽셀(작은 자리 + 뒷목 띠)');
  const red=(x,y)=>{const i=(y*600+x)*4;return [...ok.marked.data.slice(i,i+3)].join()==='230,40,40';};
  assert.ok(red(225,150)||red(226,150),'테두리 빨강');assert.ok(!red(300,150),'안쪽은 그대로');
+ let reds=0;for(let i=0;i<ok.image.data.length;i+=4)if(ok.image.data[i]===230&&ok.image.data[i+1]===40&&ok.image.data[i+2]===40)reds++;assert.equal(reds,0,'빨간 테두리는 비교 그림(marked)에만, 결과 사진(image)에는 없음');
  // 띠: 200줄 → 위→아래 3띠
  const tall=new Uint8Array(600*800);for(let y=100;y<300;y++)tall[y*600+300]=1;
  const bands=neckBands(tall,600);assert.equal(bands.length,3);assert.ok(bands[0][100*600+300]&&bands[2][299*600+300]);
