@@ -130,3 +130,13 @@ test('016: v2 new products remove the hanger; products with saved settings keep 
  assert.equal(keepSavedHanger({hangerMode:'remove'}).hangerMode,'remove');
  assert.equal(keepSavedHanger({cutout:'birefnet'}).cutout,'birefnet');
 });
+test('026-4 wall pockets: a pattern with many wall-coloured pieces (cream argyle diamonds on a white wall) is not erased — skipped with a report; a few real gaps are still cleared',()=>{
+ const img=canvas();rect(img,20,40,280,390,PINK);
+ for(let k=0;k<8;k++){const cx=50+(k%4)*60,cy=120+Math.floor(k/4)*120;for(let y=-20;y<=20;y++){const w=20-Math.abs(y);for(let x=-w;x<=w;x++)img.data.set([...WALL,255],((cy+y)*img.width+cx+x)*4);}}   // 벽색 마름모 8개
+ const rep={};assert.equal(clearWallPockets(img,`rgb(${WALL})`,rep),0);
+ assert.ok(rep.skipped);assert.equal(rep.pockets,8);assert.equal(A(img,50,120),255,'마름모는 그대로(옷 무늬)');
+ // 큰 1곳(합이 3% 넘음)도 건너뜀
+ const big=canvas();rect(big,20,40,280,390,PINK);rect(big,100,150,200,250,WALL);const r2={};assert.equal(clearWallPockets(big,`rgb(${WALL})`,r2),0);assert.ok(r2.skipped&&r2.share>0.03);
+ // 겨드랑이 틈 2곳(작음)은 예전처럼 지움
+ const gap=canvas();rect(gap,20,40,280,390,PINK);rect(gap,40,200,46,230,WALL);rect(gap,254,200,260,230,WALL);const r3={};assert.ok(clearWallPockets(gap,`rgb(${WALL})`,r3)>0);assert.ok(!r3.skipped);assert.equal(A(gap,43,215),0);
+});

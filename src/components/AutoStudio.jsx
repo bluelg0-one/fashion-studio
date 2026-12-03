@@ -242,7 +242,8 @@ export default function AutoStudio({view='all'}) {
     if(src){const sc=await imageCanvas(src);if(sc.width===c.width&&sc.height===c.height){sp=sc.getContext('2d').getImageData(0,0,sc.width,sc.height);wall=borderColor(sp);}}
     const alphaBefore=options.hangerMode==='remove'?Uint8Array.from({length:px.width*px.height},(_,p)=>px.data[p*4+3]):null;
     if(options.hangerMode==='remove')removeHanger(px);else {solidifyThin(px);if(sp)restoreHook(px,sp,wall);}
-    if(wall)clearWallPockets(px,wall);
+    const wallReport={};if(wall)clearWallPockets(px,wall,wallReport);
+    const wallNote=wallReport.skipped?`확인 필요: 옷에 벽과 비슷한 색(${wallReport.pockets}곳·${Math.round(wallReport.share*100)}%)이 있어 벽 구멍 정리를 건너뜀 — 옷 사이로 벽이 보이면 '배경 직접 수정'으로 지우세요`:null;
     // 마네킹 꼭지는 남기되(사장님 결정), 꼭지 맨 위보다 위에 남은 벽 걸이 부품 등은 지웁니다.
     if(options.cleanMannequinTop)removeMannequinTop(px);else if(options.clearFinial!==false)clearAboveFinial(px);
     if(options.cleanIslands!==false)removeIslands(px);
@@ -261,7 +262,7 @@ export default function AutoStudio({view='all'}) {
       }
     }
     ctx.putImageData(out===px?px:new ImageData(out.data,out.width,out.height),0,0);
-    return {url:c.toDataURL('image/png'),restore};
+    return {url:c.toDataURL('image/png'),restore,wallNote};
   }
   // 복원 마스크 PNG(흰색 = 채울 곳)와 비교용 작은 조각(복원 범위 + 여백, 긴 변 480px)
   function maskUrl(mask,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),d=g.createImageData(w,h);for(let p=0;p<mask.length;p++){const v=mask[p]?255:0;d.data[p*4]=d.data[p*4+1]=d.data[p*4+2]=v;d.data[p*4+3]=255;}g.putImageData(d,0,0);return c.toDataURL('image/png');}
@@ -274,7 +275,8 @@ export default function AutoStudio({view='all'}) {
   // 반환: {matte: 정리까지 끝난 누끼, raw: Photoroom 원본 결과(사진에 저장 → 정리 옵션만 바꿔 다시 돌려도 재과금 없음)}
   async function engineMatte(source,warnings,options,saved,angle=0,work=null,zoom=1) {
     const cut=await engineCut(source,warnings,options,saved,angle,work,zoom);
-    const {url,restore}=await cleanMatte(cut.url,options,angle&&work?work:source);
+    const {url,restore,wallNote}=await cleanMatte(cut.url,options,angle&&work?work:source);
+    if(wallNote)warnings.push(wallNote);
     return {matte:url,raw:cut.raw||null,charged:Boolean(cut.charged),restore};
   }
   // 받침대 기둥 지우기(무료): BiRefNet·Photoroom 모두 기둥을 옷의 일부로 남기는 경우가 있어 같은 방법으로 지웁니다.
