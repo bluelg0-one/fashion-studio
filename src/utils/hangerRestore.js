@@ -128,10 +128,13 @@ export function applyRestore(img, mask, filled) {
   for (let p = 0; p < mask.length; p++) if (mask[p]) { const i = p * 4; out.data[i] = filled.data[i]; out.data[i + 1] = filled.data[i + 1]; out.data[i + 2] = filled.data[i + 2]; out.data[i + 3] = 255 }
   return out
 }
-// 채운 부분 테두리(전·후 비교 화면용): 마스크 가장자리 2px를 빨강으로. 원본 사진은 바꾸지 않고 새 그림을 돌려줍니다.
+// 채운 부분 테두리(전·후 비교 화면용): 마스크 가장자리를 빨강으로(두께는 사진 크기에 비례). 원본 사진은 바꾸지 않고 새 그림을 돌려줍니다.
 export function outlineMask(img, mask, color = [230, 40, 40]) {
   const { width: w, height: h } = img, out = { width: w, height: h, data: new Uint8ClampedArray(img.data) }
-  const edge = p => { const x = p % w, y = (p - x) / w; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h || !mask[Y * w + X]) return true } return false }
+  // 두께: 비교 화면에서 줄여 보여도 보이도록 사진 크기에 비례(최소 2px)
+  const t = Math.max(2, Math.round(Math.max(w, h) / 300)), offs = []
+  for (let k = 1; k <= t; k++) offs.push([k, 0], [-k, 0], [0, k], [0, -k])
+  const edge = p => { const x = p % w, y = (p - x) / w; for (const [dx, dy] of offs) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h || !mask[Y * w + X]) return true } return false }
   for (let p = 0; p < mask.length; p++) if (mask[p] && edge(p)) { const i = p * 4; out.data[i] = color[0]; out.data[i + 1] = color[1]; out.data[i + 2] = color[2]; out.data[i + 3] = 255 }
   return out
 }
