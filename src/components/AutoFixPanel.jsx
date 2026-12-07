@@ -4,7 +4,7 @@ import {HANGER_V2} from '../utils/appMode.js';
 import {getProduct} from '../utils/productStore.js';
 import {planAuto, autoCounts, estimateAuto, remainingSeconds, summary, STATUS_LABEL} from '../utils/autoPipeline.js';
 import {loadAutoJob, saveAutoJob, clearAutoJob} from '../utils/importStore.js';
-import {estimateRange} from '../utils/pricing.js';
+import {estimateRange, PHOTOROOM} from '../utils/pricing.js';
 import {callsFor} from '../utils/defectTiles.js';
 import {planSave, saveCounts, needsCopy, SAVE_STATUS} from '../utils/autoSave.js';
 import {loadSaveJob, saveSaveJob, clearSaveJob} from '../utils/importStore.js';
@@ -72,7 +72,8 @@ export default function AutoFixPanel({products,busy,setStep,freeEngines,runAutoJ
   async function uploadNow() {setStage('드라이브에 올리는 중');const r=await flushOutbox({onStage:m=>setStep(`드라이브 저장 · ${m}`)});setStep(r.skipped?'구글 드라이브가 연결되지 않았습니다. 아래 ‘구글 드라이브 저장’에서 연결하면 한꺼번에 올립니다.':`드라이브에 상품 ${r.uploaded}개를 올렸습니다${r.errors?.length?` · 실패: ${r.errors.join(' / ')}`:''}.`);refreshPending();}
   async function discard() {await clearAutoJob();setJob(null);setStep('자동 보정 기록을 닫았습니다. 보정한 사진은 상품에 그대로 있습니다.');}
 
-  const freeOk=engines&&engines.birefnet&&engines.iopaint,canStart=plan&&plan.est.cuts>0&&(freeOk||plan.job.options.paid);
+  // 028: BiRefNet은 BiRefNet을 고른 컷이 있을 때만 필요(기본 Photoroom). 2차는 IOPaint 필요 그대로.
+  const needBir=!HANGER_V2||Boolean(plan?.est.birefnetCuts),freeOk=engines&&engines.iopaint&&(!needBir||engines.birefnet),canStart=plan&&plan.est.cuts>0&&(freeOk||plan.job.options.paid);
   const c=job?autoCounts(job):null,unfinished=job&&!job.finished,sum=job?summary(job):null;
   const toggle=id=>{setPlan(null);setSelected(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);};
   return <section className="auto-fix" aria-label="자동 보정" ref={box}>
@@ -83,8 +84,8 @@ export default function AutoFixPanel({products,busy,setStep,freeEngines,runAutoJ
     </details>
     <div className="btn-row">
       <label><input type="checkbox" aria-label="이미 보정한 컷도 다시 보정" checked={opts.redo} disabled={busy} onChange={e=>{setPlan(null);setOpts(o=>({...o,redo:e.target.checked}));}}/> 이미 보정한 컷도 다시 보정</label>
-      <label><input type="checkbox" aria-label="무료 엔진이 안 될 때 유료로 대신 처리" checked={opts.paid} disabled={busy} onChange={e=>{setPlan(null);setOpts(o=>({...o,paid:e.target.checked}));}}/> 무료 엔진이 안 될 때 유료(Photoroom)로 대신 처리</label>
-      {opts.paid&&<label>이번 작업 유료 상한 $<input aria-label="유료 상한" type="number" min="0" step="0.5" value={opts.cap} disabled={busy} onChange={e=>{setPlan(null);setOpts(o=>({...o,cap:e.target.value}));}}/></label>}
+      <label><input type="checkbox" aria-label="무료 엔진이 안 될 때 유료로 대신 처리" checked={opts.paid} disabled={busy} onChange={e=>{setPlan(null);setOpts(o=>({...o,paid:e.target.checked}));}}/> {HANGER_V2?'무료 엔진(IOPaint·BiRefNet)이 꺼졌을 때 유료(Photoroom)로 대신 처리':'무료 엔진이 안 될 때 유료(Photoroom)로 대신 처리'}</label>
+      {opts.paid&&<label>{HANGER_V2?'유료 대체 상한(Photoroom 누끼 비용은 따로) $':'이번 작업 유료 상한 $'}<input aria-label="유료 상한" type="number" min="0" step="0.5" value={opts.cap} disabled={busy} onChange={e=>{setPlan(null);setOpts(o=>({...o,cap:e.target.value}));}}/></label>}
       <label><input type="checkbox" aria-label="끝나면 완성본 저장 + 상세페이지 만들기" checked={opts.save} disabled={busy} onChange={e=>setOpts(o=>({...o,save:e.target.checked}))}/> 끝나면 완성본 저장 + 상세페이지 만들기</label>
       <label><input type="checkbox" aria-label="비어 있는 문구 자동 작성 (OpenAI, 유료)" checked={opts.copy} disabled={busy} onChange={e=>{setSavePlan(null);setOpts(o=>({...o,copy:e.target.checked}));}}/> 비어 있는 제목·설명 자동 작성 (OpenAI, 유료)</label>
       <button type="button" className="primary" disabled={busy||!selected.length} onClick={()=>makePlan()}>자동 보정 준비 (예상 보기)</button>
@@ -94,10 +95,12 @@ export default function AutoFixPanel({products,busy,setStep,freeEngines,runAutoJ
     </div>
     {plan&&<div className="import-plan auto-plan">
       <p><b>상품 {plan.est.products}개 · 컷 {plan.est.cuts}개</b>{autoCounts(plan.job).skipped?` · 이미 보정한 컷 ${autoCounts(plan.job).skipped}개 건너뜀`:''}</p>
-      <p>예상 시간: <b>{mins(plan.est.seconds)}</b> (BiRefNet 장당 약 30초 + 2차 약 30초 기준, 사장님 PC 속도에 따라 다름) · 예상 Claude 비용: <span className="cost cost-claudeDefects">약 {usd(plan.est.claude[0])}~{usd(plan.est.claude[1])}</span>{plan.job.options.paid?<> · 유료 대체 상한: <b>{usd(plan.job.options.paidCap)}</b> (Photoroom $0.10/회)</>:' · 유료 대체 꺼짐'}</p>
+      {HANGER_V2&&<p>1차 누끼: Photoroom {plan.est.photoroomCuts}장{plan.est.birefnetCuts?` · BiRefNet(무료, 고른 사진) ${plan.est.birefnetCuts}장`:''} · <span className="cost cost-photoroom" aria-label="Photoroom 예상 비용">Photoroom 예상 {usd(plan.est.photoroom)} ({usd(PHOTOROOM.perCall)}/장 · 이미 받은 사진은 다시 과금 안 함)</span></p>}
+      <p>예상 시간: <b>{mins(plan.est.seconds)}</b> ({HANGER_V2?'누끼':'BiRefNet'} 장당 약 30초 + 2차 약 30초 기준, 사장님 PC 속도에 따라 다름) · 예상 Claude 비용: <span className="cost cost-claudeDefects">약 {usd(plan.est.claude[0])}~{usd(plan.est.claude[1])}</span>{plan.job.options.paid?<> · 유료 대체 상한: <b>{usd(plan.job.options.paidCap)}</b> (Photoroom $0.10/회)</>:' · 유료 대체 꺼짐'}</p>
       <p>끝나면 완성본 저장 + 상세페이지: <b>{opts.save?'켜짐':'꺼짐'}</b>{opts.save?` (${driveReady()?'구글 드라이브에 저장':'이 브라우저에 보관 → 드라이브 연결 후 한 번에 올리기'})`:''}{opts.save&&opts.copy?' · 비어 있는 문구 자동 작성(OpenAI, 상품당 1회, 단가 미확인 → 토큰만 기록)':''}</p>
-      <p>무료 엔진: BiRefNet {engines?.birefnet?'✅ 연결됨':'⛔ 꺼짐'} · IOPaint {engines?.iopaint?'✅ 연결됨':'⛔ 꺼짐'}</p>
-      {engines&&!freeOk&&!plan.job.options.paid&&<p className="review-note" role="alert">사장님 PC에서 바탕화면의 ‘IOPaint Start’를 켜 주세요. 무료 엔진(BiRefNet·IOPaint)이 켜져야 시작할 수 있습니다. 켠 뒤 ‘자동 보정 준비’를 다시 누르세요.</p>}
+      {HANGER_V2?<p>무료 엔진: IOPaint {engines?.iopaint?'✅ 연결됨':'⛔ 꺼짐'}{needBir?` · BiRefNet ${engines?.birefnet?'✅ 연결됨':'⛔ 꺼짐'}`:' · BiRefNet 필요 없음(누끼는 Photoroom)'}</p>
+        :<p>무료 엔진: BiRefNet {engines?.birefnet?'✅ 연결됨':'⛔ 꺼짐'} · IOPaint {engines?.iopaint?'✅ 연결됨':'⛔ 꺼짐'}</p>}
+      {engines&&!freeOk&&!plan.job.options.paid&&<p className="review-note" role="alert">사장님 PC에서 바탕화면의 ‘IOPaint Start’를 켜 주세요. {needBir||!HANGER_V2?'무료 엔진(BiRefNet·IOPaint)이':'2차 보정용 IOPaint가'} 켜져야 시작할 수 있습니다. 켠 뒤 ‘자동 보정 준비’를 다시 누르세요.</p>}
       {engines&&!freeOk&&plan.job.options.paid&&<p className="review-note">무료 엔진이 꺼져 있어 시작하면 유료(Photoroom)로 대신 처리합니다(상한 {usd(plan.job.options.paidCap)}에서 멈춤).</p>}
       <div className="btn-row"><button type="button" className="primary" disabled={busy||!canStart} onClick={()=>start()}>시작</button><button type="button" className="subtle" disabled={busy} onClick={()=>setPlan(null)}>취소</button></div>
     </div>}
@@ -106,7 +109,7 @@ export default function AutoFixPanel({products,busy,setStep,freeEngines,runAutoJ
       <p className="import-counts">컷 {c.work}개 · 완료 <b>{c.done}</b> · 확인 필요 <b>{c.review}</b> · 실패 <b>{c.failed}</b>{c.waiting?<> · <b className="waiting">대기(PC 연결 끊김) {c.waiting}</b></>:''}{unfinished?` · 남은 시간 ${mins(remainingSeconds(job))}`:''}{running&&stage?` · ${stage}`:''}</p>
       <table className="cost-table auto-table"><tbody>{job.products.map(p=><tr key={p.id}><td><button type="button" className="link" disabled={busy} onClick={()=>openProduct(p.id)}>{p.name}</button></td><td>{p.cuts.map(x=><span key={x.slotId} className={`cut-chip st-${x.status}`} title={[x.error,...x.flags].filter(Boolean).join(' · ')}>{x.label} · {STATUS_LABEL[x.status]}</span>)}</td></tr>)}</tbody></table>
       {job.finished&&<div className="auto-summary">
-        <p><b>끝났습니다</b> · 완료 {sum.done} · 확인 필요 {sum.review} · 실패 {sum.failed}{sum.skipped?` · 건너뜀 ${sum.skipped}`:''} · 쓴 비용: Claude 약 {usd(sum.claude)}{sum.claudeUnknown?`(단가 미확인 ${sum.claudeUnknown}회 제외)`:''}{sum.paid?` · 유료 대체 ${usd(sum.paid)}`:''} · 걸린 시간 {mins(sum.elapsed)}</p>
+        <p><b>끝났습니다</b> · 완료 {sum.done} · 확인 필요 {sum.review} · 실패 {sum.failed}{sum.skipped?` · 건너뜀 ${sum.skipped}`:''} · 쓴 비용: Claude 약 {usd(sum.claude)}{sum.claudeUnknown?`(단가 미확인 ${sum.claudeUnknown}회 제외)`:''}{job.spent.photoroom?` · Photoroom 누끼 ${usd(job.spent.photoroom)}`:''}{sum.paid?` · 유료 대체 ${usd(sum.paid)}`:''} · 걸린 시간 {mins(sum.elapsed)}</p>
         {sum.reviews.length>0&&<details open className="review-list"><summary>⚠ 확인 필요 {sum.reviews.length}컷 (사장님 확인 목록)</summary><table className="cost-table"><thead><tr><th>상품</th><th>컷</th><th>이유</th><th/></tr></thead><tbody>
           {sum.reviews.map(r=><tr key={r.productId+r.slotId}><td>{r.product}</td><td>{r.label}</td><td>{r.flags.join(' · ')}</td><td><button type="button" className="subtle" disabled={busy} onClick={()=>openProduct(r.productId)}>상품 열기</button></td></tr>)}
         </tbody></table></details>}

@@ -19,6 +19,7 @@ export const LIMITS={areaMin:.05,areaMax:.85,levelConfidence:.25,deltaE:10,regio
 const check=signal=>{if(signal?.aborted)throw Object.assign(new Error('중단했습니다. ‘이어서 하기’를 누르면 남은 것부터 이어서 합니다.'),{stopped:true});};
 
 // products: [{id, name, data}] · 대표 정면(hero)을 먼저 처리합니다(색감 기준).
+export const cutoutEngine=(data,slot)=>HANGER_V2?(['photoroom','birefnet'].includes(slot?.retouch?.cutout)?slot.retouch.cutout:['photoroom','birefnet'].includes(data?.retouch?.cutout)?data.retouch.cutout:'photoroom'):'birefnet';
 export function planAuto(products,{redo=false,paid=false,paidCap=0,now=Date.now()}={}) {
   const list=products.map(p=>{
     const slots=p.data?.slots||{},ids=Object.keys(slots).filter(k=>slots[k]?.source&&slots[k].enabled!==false);
@@ -26,10 +27,12 @@ export function planAuto(products,{redo=false,paid=false,paidCap=0,now=Date.now(
     return {id:p.id,name:p.name||'이름 없는 상품',cuts:ids.map(k=>{
       // 이미 보정 = 2차 결과가 있거나, 자동 보정이 끝까지 확정한 컷(찾은 곳 0곳이라 2차가 없는 컷 포함 → Claude를 다시 부르지 않음)
       const s=slots[k],done=Boolean(s.stage2||s.auto?.at),half=Boolean(s.stage1);
-      return {slotId:k,label:s.label||k,status:!redo&&done?'skipped':'pending',step:!redo&&done?'done':!redo&&half?'color':'level',flags:[],error:null,seconds:0};
+      // 028 1차 누끼 엔진: 사장님이 사진·상품에 고른 값, 없으면 Photoroom(사장님 결정). ?v1은 예전처럼 BiRefNet. cached = 저장된 Photoroom 결과(재과금 없음)
+      const engine=cutoutEngine(p.data,s),cached=Boolean(s.rawCut);
+      return {slotId:k,label:s.label||k,engine,cached,status:!redo&&done?'skipped':'pending',step:!redo&&done?'done':!redo&&half?'color':'level',flags:[],error:null,seconds:0};
     })};
   });
-  return {id:`auto-${now.toString(36)}`,createdAt:now,products:list,options:{redo,paid:Boolean(paid),paidCap:Number(paidCap)||0},spent:{claude:0,paid:0,claudeUnknown:0},elapsed:0,finished:false};
+  return {id:`auto-${now.toString(36)}`,createdAt:now,products:list,options:{redo,paid:Boolean(paid),paidCap:Number(paidCap)||0},spent:{claude:0,paid:0,photoroom:0,claudeUnknown:0},elapsed:0,finished:false};
 }
 const allCuts=job=>job.products.flatMap(p=>p.cuts);
 const todo=c=>!['done','review','skipped','failed'].includes(c.status);
@@ -41,16 +44,16 @@ export function autoCounts(job) {
 }
 // 시작 전 예상: 처리할 컷 수 × 단계별 시간, Claude 비용(적극 4회/컷)
 export function estimateAuto(job,claudePerCut=[0,0]) {
-  let seconds=0,claudeCuts=0;
+  let seconds=0,claudeCuts=0,photoroomCuts=0,birefnetCuts=0;
   for(const c of allCuts(job)){
     if(!todo(c))continue;
     const i=STEPS.indexOf(c.step);
-    if(i<=1)seconds+=SECONDS_PER_CUT.stage1;
+    if(i<=1){seconds+=SECONDS_PER_CUT.stage1;if(c.engine==='photoroom'){if(!c.cached)photoroomCuts++;}else birefnetCuts++;}
     if(i<=3){seconds+=SECONDS_PER_CUT.stage2;claudeCuts++;}
     seconds+=SECONDS_PER_CUT.other;
   }
   const c=autoCounts(job);
-  return {products:job.products.filter(p=>p.cuts.some(todo)).length,cuts:c.work-c.finished,seconds,claude:[claudePerCut[0]*claudeCuts,claudePerCut[1]*claudeCuts]};
+  return {products:job.products.filter(p=>p.cuts.some(todo)).length,cuts:c.work-c.finished,seconds,claude:[claudePerCut[0]*claudeCuts,claudePerCut[1]*claudeCuts],photoroomCuts,birefnetCuts,photoroom:photoroomCuts*PAID_STEP_COST};
 }
 // 남은 예상 시간: 끝난 컷의 실제 평균(없으면 가정값)
 export function remainingSeconds(job) {
@@ -76,7 +79,7 @@ export async function runAuto(job,deps) {
   const progress=t=>onProgress(job,t);
   let tick=now();
   const clock=()=>{const t=now();job.elapsed+=Math.max(0,t-tick)/1000;tick=t;};
-  const addCost=c=>{if(!c)return;job.spent.claude+=c.claude||0;job.spent.claudeUnknown+=c.claudeUnknown||0;job.spent.paid+=c.paid||0;};
+  const addCost=c=>{if(!c)return;job.spent.claude+=c.claude||0;job.spent.claudeUnknown+=c.claudeUnknown||0;job.spent.paid+=c.paid||0;job.spent.photoroom=(job.spent.photoroom||0)+(c.photoroom||0);};
   // 무료 엔진으로 하되, 끊기면 기다리거나(기본) 유료 대체(옵션·상한 안에서)
   async function engine(cut,kind,fn) {
     let paid=false;
@@ -115,7 +118,8 @@ export async function runAuto(job,deps) {
       // ① 자동 수평 + 1차 (대표 정면 먼저)
       for(const cut of p.cuts){
         await run(cut,'level',async()=>{if(!slots()[cut.slotId]?.source)throw new Error('사진이 없습니다.');await put(cut,await steps.level(slots()[cut.slotId],{product}));});
-        await run(cut,'stage1',async()=>put(cut,await engine(cut,'birefnet',paid=>steps.stage1(slots()[cut.slotId],{paid,product}))));
+        // 028: Photoroom 컷은 BiRefNet 연결을 기다리지 않고 바로(유료 대체 상한과 별개). 예전 작업 기록(engine 없음)은 BiRefNet.
+        await run(cut,'stage1',async()=>put(cut,(cut.engine||'birefnet')==='photoroom'?await steps.stage1(slots()[cut.slotId],{paid:false,product,engine:'photoroom'}):await engine(cut,'birefnet',paid=>steps.stage1(slots()[cut.slotId],{paid,product,engine:'birefnet'}))));
       }
       // ② 색감 통일: 대표 정면(없으면 1차가 끝난 첫 컷)의 옷 색 기준
       const refCut=p.cuts.find(c=>c.slotId==='hero'&&slots().hero?.stage1)||p.cuts.find(c=>slots()[c.slotId]?.stage1);
