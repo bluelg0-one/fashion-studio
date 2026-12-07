@@ -34,7 +34,7 @@ const hermite = (x0, y0, m0, x1, y1, m1, x) => {
 }
 // top(026): 상의면 가운데(옷 폭 중앙)를 지나는 패임을 '뒷목 안쪽'으로 따로 봅니다(neck 마스크, 넓어도 건너뛰지 않음).
 export function restoreMask(img, removed, o = RESTORE, { top = false } = {}) {
-  const { width: w, height: h, data } = img, n = w * h, mask = new Uint8Array(n), neck = new Uint8Array(n)
+  const { width: w, height: h, data } = img, n = w * h, mask = new Uint8Array(n), neck = new Uint8Array(n), dentMask = new Uint8Array(n)
   let holes = 0, depth = 0
   // 1) 안쪽 구멍
   const seen = new Uint8Array(n), stack = new Int32Array(n)
@@ -87,7 +87,7 @@ export function restoreMask(img, removed, o = RESTORE, { top = false } = {}) {
     for (let x = a; x <= b; x++) {
       const e = Math.max(0, Math.ceil(expected(x)))
       if (tl[x] - e > dmax) dmax = tl[x] - e
-      for (let y = e; y < tl[x]; y++) { const p = y * w + x; if (removed[p] && !mask[p]) { mask[p] = 1; filled++ } }
+      for (let y = e; y < tl[x]; y++) { const p = y * w + x; if (removed[p] && !mask[p]) { mask[p] = 1; dentMask[p] = 1; filled++ } }
     }
     if (filled) { dents.push({ x0: a, x1: b, depth: dmax }); depth = Math.max(depth, dmax) }
   }
@@ -98,7 +98,7 @@ export function restoreMask(img, removed, o = RESTORE, { top = false } = {}) {
   const tooBig = count > opaque * o.maxShare, neckTooBig = neckCount > opaque * o.neckMaxShare
   const keepMask = tooBig ? new Uint8Array(n) : mask, keepNeck = neckTooBig ? new Uint8Array(n) : neck
   const any = (tooBig ? 0 : count) + (neckTooBig ? 0 : neckCount)
-  return { mask: keepMask, neck: keepNeck, pixels: tooBig ? 0 : count, neckPixels: neckTooBig ? 0 : neckCount, holes, dents, depth, tooBig, neckTooBig, box: any ? { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } : null }
+  return { mask: keepMask, neck: keepNeck, dentMask: tooBig ? new Uint8Array(n) : dentMask, pixels: tooBig ? 0 : count, neckPixels: neckTooBig ? 0 : neckCount, holes, dents, depth, tooBig, neckTooBig, box: any ? { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } : null }
 }
 // 남은 패임 깊이(px): 같은 removed로 다시 재면, 채운 뒤에는 0에 가깝습니다.
 export const remainingDepth = (img, removed, opts = {}) => restoreMask(img, removed, RESTORE, opts).depth
@@ -126,6 +126,25 @@ export function inspectRestore(img, mask, o = RESTORE, { dL = o.dL } = {}) {
 export function applyRestore(img, mask, filled) {
   const out = { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) }
   for (let p = 0; p < mask.length; p++) if (mask[p]) { const i = p * 4; out.data[i] = filled.data[i]; out.data[i + 1] = filled.data[i + 1]; out.data[i + 2] = filled.data[i + 2]; out.data[i + 3] = 255 }
+  return out
+}
+// 027 가장자리 원단 이어 붙이기(LaMa 대신): 어깨·칼라 끝 패임은 옷 가장자리 위쪽이 빈 자리라, 그 줄의 바로 아래 원단(칼라 골지 등)을
+// 윗선 기준으로 거울처럼 위로 복사합니다. 새로 그리지 않고 같은 세로줄의 실제 원단만 씁니다(LaMa가 투명 자리를 메운 번진 색을 이어 그려 검사에 떨어질 때).
+export function mirrorFill(img, mask) {
+  const { width: w, height: h, data } = img, out = { width: w, height: h, data: new Uint8ClampedArray(data) }
+  const tl = topLine(img)
+  for (let p = 0; p < mask.length; p++) {
+    if (!mask[p]) continue
+    const x = p % w, y = (p - x) / w, t = tl[x]
+    if (t < 0 || y >= t) continue
+    let k = t - 1 - y, sy = t + k
+    // 아래쪽 불투명 원단이 모자라면 윗선 근처 띠 안에서 되풀이
+    let band = 0; while (t + band < h && data[((t + band) * w + x) * 4 + 3] >= 128 && band < 64) band++
+    if (!band) continue
+    if (sy >= t + band) sy = t + (k % band)
+    const i = p * 4, j = (sy * w + x) * 4
+    out.data[i] = data[j]; out.data[i + 1] = data[j + 1]; out.data[i + 2] = data[j + 2]; out.data[i + 3] = 255
+  }
   return out
 }
 // 채운 부분 테두리(전·후 비교 화면용): 마스크 가장자리를 빨강으로(두께는 사진 크기에 비례). 원본 사진은 바꾸지 않고 새 그림을 돌려줍니다.
@@ -160,13 +179,23 @@ export async function restoreHanger(img, removed, { inpaintFn, fill, top = false
   // 투명한 곳(알파 0)의 색은 PNG·캔버스를 거치며 사라지므로(검게 됨) 보내는 사진은 모두 불투명으로 만듭니다(색만 쓰고 알파는 여기서 다시 정함).
   const opaque = im => { const sent = fill(im); for (let i = 3; i < sent.data.length; i += 4) sent.data[i] = 255; return sent }
   const fail = e => ({ image: img, status: 'review', reason: e?.offline ? '확인 필요(PC IOPaint 필요) · 옷걸이 자리 복원을 건너뜀' : `복원 실패: ${e?.message || e}`, ...base, depthAfter: plan.depth, box: plan.box, offline: Boolean(e?.offline) })
-  let out = img; const notes = [...skipNote], done = new Uint8Array(removed.length)
+  let out = img, mirroredPx = 0, mirrorOnly = false; const notes = [...skipNote], done = new Uint8Array(removed.length)
   // 1) 작은 자리(어깨 패임·고리 구멍): 예전과 같음
   if (plan.pixels) {
     let filled; try { filled = await inpaintFn(opaque(out), plan.mask) } catch (e) { return fail(e) }
     const tryOut = applyRestore(out, plan.mask, filled), check = inspectRestore(tryOut, plan.mask)
     if (check.ok) { out = tryOut; for (let p = 0; p < done.length; p++) if (plan.mask[p]) done[p] = 1 }
-    else notes.push(`복원 검사 불합격 → 되돌림(${check.reasons.join(', ')}) · 확인 필요`)
+    else {
+      // 027: LaMa가 떨어지면 어깨·칼라 끝 패임만 가장자리 원단 이어 붙이기로 다시 시도(같은 검사)
+      const dm = plan.dentMask, hasDent = dm.some(v => v)
+      const mirrored = hasDent ? mirrorFill(out, dm) : null, mcheck = mirrored ? inspectRestore(mirrored, dm) : null
+      if (mcheck?.ok) {
+        out = mirrored; mirroredPx = dm.reduce((a, v) => a + v, 0); for (let p = 0; p < done.length; p++) if (dm[p]) done[p] = 1
+        const holesLeft = plan.mask.some((v, p) => v && !dm[p])
+        notes.push(`IOPaint 결과가 검사에 떨어져(${check.reasons.join(', ')}) 패임은 바로 아래 원단을 이어 붙여 채움${holesLeft ? ' · 고리 구멍은 되돌림 · 확인 필요' : ''}`)
+        if (!holesLeft) mirrorOnly = true
+      } else notes.push(`복원 검사 불합격 → 되돌림(${check.reasons.join(', ')}${mcheck ? ` · 원단 이어 붙이기도 불합격: ${mcheck.reasons.join(', ')}` : ''}) · 확인 필요`)
+    }
   }
   // 2) 뒷목 안쪽(026): 위→아래 띠마다 IOPaint, 앞 띠에서 채운 원단을 다음 띠가 참고. 검사 불합격이면 뒷목 전체를 되돌림(흰 자리 그대로 + 확인 필요).
   let neckDone = 0
@@ -179,8 +208,10 @@ export async function restoreHanger(img, removed, { inpaintFn, fill, top = false
       else notes.push(`뒷목 안쪽 복원 검사 불합격 → 되돌림(${check.reasons.join(', ')}) · 확인 필요`)
     }
   }
-  const smallDone = out === img ? 0 : plan.pixels && done.some((v, p) => v && plan.mask[p]) ? plan.pixels : 0
+  const smallDone = out === img ? 0 : plan.pixels && done.some((v, p) => v && plan.mask[p]) ? (mirroredPx || plan.pixels) : 0
   if (!smallDone && !neckDone) return { image: img, status: 'review', reason: notes.join(' · ') || '복원하지 못함 · 확인 필요', ...base, depthAfter: plan.depth, box: plan.box }
-  const parts = [smallDone && `옷걸이 자리 ${smallDone}px(구멍 ${plan.holes}곳 · 어깨 패임 ${plan.dents.filter(d => !d.neck).length}곳)`, neckDone && `뒷목 안쪽 ${neckDone}px — AI로 채운 부분(빨간 테두리)`].filter(Boolean)
-  return { image: out, status: notes.length ? 'review' : 'done', reason: `${parts.join(' · ')} 복원${notes.length ? ` · ${notes.join(' · ')}` : ''}`, pixels: smallDone, neckPixels: neckDone, depthBefore: plan.depth, depthAfter: remainingDepth(out, removed, opts), box: plan.box, mask: done, marked: outlineMask(out, done) }
+  const parts = [smallDone && `옷걸이 자리 ${mirroredPx || smallDone}px(${mirroredPx ? '가장자리 원단 이어 붙임' : `구멍 ${plan.holes}곳 · 어깨 패임 ${plan.dents.filter(d => !d.neck).length}곳`})`, neckDone && `뒷목 안쪽 ${neckDone}px — AI로 채운 부분(빨간 테두리)`].filter(Boolean)
+  // 이어 붙이기만으로 끝났으면(되돌린 곳 없음) 완료로 봅니다. 안내 문구는 남깁니다.
+  const pending = notes.length - (mirrorOnly ? 1 : 0)
+  return { image: out, status: pending ? 'review' : 'done', reason: `${parts.join(' · ')} 복원${notes.length ? ` · ${notes.join(' · ')}` : ''}`, pixels: smallDone, neckPixels: neckDone, depthBefore: plan.depth, depthAfter: remainingDepth(out, removed, opts), box: plan.box, mask: done, marked: outlineMask(out, done) }
 }

@@ -47,7 +47,15 @@ test('020 fill with IOPaint (mock): filled pixels become opaque garment color an
  const pink=prep();for(let p=0;p<pink.img.width*pink.img.height;p++)if(pink.img.data[p*4+3])pink.img.data.set([190,95,115],p*4);
  const grayFill=async(src,mask)=>{const o={...src,data:new Uint8ClampedArray(src.data)};for(let p=0;p<mask.length;p++)if(mask[p])o.data.set([128,128,128],p*4);return o;};
  const bad=await restoreHanger(pink.img,pink.removed,{inpaintFn:grayFill,fill:fillTransparent});
- assert.equal(bad.status,'review');assert.match(bad.reason,/되돌림/);assert.equal(A(bad.image,220,118),0,'되돌림');
+ // 027: LaMa가 회색으로 떨어지면 어깨 패임은 바로 아래 원단(분홍)을 이어 붙여 채움(같은 검사 통과)
+ assert.equal(bad.status,'done',bad.reason);assert.match(bad.reason,/이어 붙/);assert.equal(A(bad.image,220,118),255);
+ assert.deepEqual([...bad.image.data.slice((118*600+220)*4,(118*600+220)*4+3)],[190,95,115],'회색 아닌 실제 원단 색');
+ // 옷으로 둘러싸인 구멍(패임 아님)은 이어 붙일 수 없어 예전처럼 되돌림
+ const W=600,H=800,hole={width:W,height:H,data:new Uint8ClampedArray(W*H*4)},hb=new Uint8Array(W*H);
+ for(let y=112;y<=760;y++)for(let x=140;x<=460;x++)hole.data.set([190,95,115,255],(y*W+x)*4);for(let p=0;p<W*H;p++)hb[p]=hole.data[p*4+3];
+ for(let y=130;y<=140;y++)for(let x=260;x<=340;x++)hole.data[(y*W+x)*4+3]=0;
+ const hr=await restoreHanger(hole,removedMask(hb,hole),{inpaintFn:grayFill,fill:fillTransparent});
+ assert.equal(hr.status,'review');assert.match(hr.reason,/되돌림/);assert.equal(A(hr.image,300,135),0,'되돌림');
  const off=await restoreHanger(img,removed,{inpaintFn:async()=>{throw Object.assign(new Error('x'),{offline:true});},fill:fillTransparent});
  assert.equal(off.status,'review');assert.match(off.reason,/PC IOPaint 필요/);assert.ok(off.depthAfter>=10);
  const none=await restoreHanger(img,new Uint8Array(600*800),{inpaintFn:lama,fill:fillTransparent});assert.equal(none.status,'none');
