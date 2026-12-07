@@ -73,7 +73,7 @@ export default function AutoFixPanel({products,busy,setStep,freeEngines,runAutoJ
   async function discard() {await clearAutoJob();setJob(null);setStep('자동 보정 기록을 닫았습니다. 보정한 사진은 상품에 그대로 있습니다.');}
 
   // 028: BiRefNet은 BiRefNet을 고른 컷이 있을 때만 필요(기본 Photoroom). 2차는 IOPaint 필요 그대로.
-  const needBir=Boolean(plan?.est.birefnetCuts),freeOk=engines&&engines.iopaint&&(!needBir||engines.birefnet),canStart=plan&&plan.est.cuts>0&&(freeOk||plan.job.options.paid);
+  const needBir=!HANGER_V2||Boolean(plan?.est.birefnetCuts),freeOk=engines&&engines.iopaint&&(!needBir||engines.birefnet),canStart=plan&&plan.est.cuts>0&&(freeOk||plan.job.options.paid);
   const c=job?autoCounts(job):null,unfinished=job&&!job.finished,sum=job?summary(job):null;
   const toggle=id=>{setPlan(null);setSelected(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);};
   return <section className="auto-fix" aria-label="자동 보정" ref={box}>
@@ -84,8 +84,8 @@ export default function AutoFixPanel({products,busy,setStep,freeEngines,runAutoJ
     </details>
     <div className="btn-row">
       <label><input type="checkbox" aria-label="이미 보정한 컷도 다시 보정" checked={opts.redo} disabled={busy} onChange={e=>{setPlan(null);setOpts(o=>({...o,redo:e.target.checked}));}}/> 이미 보정한 컷도 다시 보정</label>
-      <label><input type="checkbox" aria-label="무료 엔진이 안 될 때 유료로 대신 처리" checked={opts.paid} disabled={busy} onChange={e=>{setPlan(null);setOpts(o=>({...o,paid:e.target.checked}));}}/> 무료 엔진(IOPaint·BiRefNet)이 꺼졌을 때 유료(Photoroom)로 대신 처리</label>
-      {opts.paid&&<label>유료 대체 상한(Photoroom 누끼 비용은 따로) $<input aria-label="유료 상한" type="number" min="0" step="0.5" value={opts.cap} disabled={busy} onChange={e=>{setPlan(null);setOpts(o=>({...o,cap:e.target.value}));}}/></label>}
+      <label><input type="checkbox" aria-label="무료 엔진이 안 될 때 유료로 대신 처리" checked={opts.paid} disabled={busy} onChange={e=>{setPlan(null);setOpts(o=>({...o,paid:e.target.checked}));}}/> {HANGER_V2?'무료 엔진(IOPaint·BiRefNet)이 꺼졌을 때 유료(Photoroom)로 대신 처리':'무료 엔진이 안 될 때 유료(Photoroom)로 대신 처리'}</label>
+      {opts.paid&&<label>{HANGER_V2?'유료 대체 상한(Photoroom 누끼 비용은 따로) $':'이번 작업 유료 상한 $'}<input aria-label="유료 상한" type="number" min="0" step="0.5" value={opts.cap} disabled={busy} onChange={e=>{setPlan(null);setOpts(o=>({...o,cap:e.target.value}));}}/></label>}
       <label><input type="checkbox" aria-label="끝나면 완성본 저장 + 상세페이지 만들기" checked={opts.save} disabled={busy} onChange={e=>setOpts(o=>({...o,save:e.target.checked}))}/> 끝나면 완성본 저장 + 상세페이지 만들기</label>
       <label><input type="checkbox" aria-label="비어 있는 문구 자동 작성 (OpenAI, 유료)" checked={opts.copy} disabled={busy} onChange={e=>{setSavePlan(null);setOpts(o=>({...o,copy:e.target.checked}));}}/> 비어 있는 제목·설명 자동 작성 (OpenAI, 유료)</label>
       <button type="button" className="primary" disabled={busy||!selected.length} onClick={()=>makePlan()}>자동 보정 준비 (예상 보기)</button>
@@ -96,10 +96,11 @@ export default function AutoFixPanel({products,busy,setStep,freeEngines,runAutoJ
     {plan&&<div className="import-plan auto-plan">
       <p><b>상품 {plan.est.products}개 · 컷 {plan.est.cuts}개</b>{autoCounts(plan.job).skipped?` · 이미 보정한 컷 ${autoCounts(plan.job).skipped}개 건너뜀`:''}</p>
       {HANGER_V2&&<p>1차 누끼: Photoroom {plan.est.photoroomCuts}장{plan.est.birefnetCuts?` · BiRefNet(무료, 고른 사진) ${plan.est.birefnetCuts}장`:''} · <span className="cost cost-photoroom" aria-label="Photoroom 예상 비용">Photoroom 예상 {usd(plan.est.photoroom)} ({usd(PHOTOROOM.perCall)}/장 · 이미 받은 사진은 다시 과금 안 함)</span></p>}
-      <p>예상 시간: <b>{mins(plan.est.seconds)}</b> (누끼 장당 약 30초 + 2차 약 30초 기준, 사장님 PC 속도에 따라 다름) · 예상 Claude 비용: <span className="cost cost-claudeDefects">약 {usd(plan.est.claude[0])}~{usd(plan.est.claude[1])}</span>{plan.job.options.paid?<> · 유료 대체 상한: <b>{usd(plan.job.options.paidCap)}</b> (Photoroom $0.10/회)</>:' · 유료 대체 꺼짐'}</p>
+      <p>예상 시간: <b>{mins(plan.est.seconds)}</b> ({HANGER_V2?'누끼':'BiRefNet'} 장당 약 30초 + 2차 약 30초 기준, 사장님 PC 속도에 따라 다름) · 예상 Claude 비용: <span className="cost cost-claudeDefects">약 {usd(plan.est.claude[0])}~{usd(plan.est.claude[1])}</span>{plan.job.options.paid?<> · 유료 대체 상한: <b>{usd(plan.job.options.paidCap)}</b> (Photoroom $0.10/회)</>:' · 유료 대체 꺼짐'}</p>
       <p>끝나면 완성본 저장 + 상세페이지: <b>{opts.save?'켜짐':'꺼짐'}</b>{opts.save?` (${driveReady()?'구글 드라이브에 저장':'이 브라우저에 보관 → 드라이브 연결 후 한 번에 올리기'})`:''}{opts.save&&opts.copy?' · 비어 있는 문구 자동 작성(OpenAI, 상품당 1회, 단가 미확인 → 토큰만 기록)':''}</p>
-      <p>무료 엔진: IOPaint {engines?.iopaint?'✅ 연결됨':'⛔ 꺼짐'}{needBir||!HANGER_V2?` · BiRefNet ${engines?.birefnet?'✅ 연결됨':'⛔ 꺼짐'}`:' · BiRefNet 필요 없음(누끼는 Photoroom)'}</p>
-      {engines&&!freeOk&&!plan.job.options.paid&&<p className="review-note" role="alert">사장님 PC에서 바탕화면의 ‘IOPaint Start’를 켜 주세요. {needBir?'무료 엔진(BiRefNet·IOPaint)':'2차 보정용 IOPaint'}가 켜져야 시작할 수 있습니다. 켠 뒤 ‘자동 보정 준비’를 다시 누르세요.</p>}
+      {HANGER_V2?<p>무료 엔진: IOPaint {engines?.iopaint?'✅ 연결됨':'⛔ 꺼짐'}{needBir?` · BiRefNet ${engines?.birefnet?'✅ 연결됨':'⛔ 꺼짐'}`:' · BiRefNet 필요 없음(누끼는 Photoroom)'}</p>
+        :<p>무료 엔진: BiRefNet {engines?.birefnet?'✅ 연결됨':'⛔ 꺼짐'} · IOPaint {engines?.iopaint?'✅ 연결됨':'⛔ 꺼짐'}</p>}
+      {engines&&!freeOk&&!plan.job.options.paid&&<p className="review-note" role="alert">사장님 PC에서 바탕화면의 ‘IOPaint Start’를 켜 주세요. {needBir||!HANGER_V2?'무료 엔진(BiRefNet·IOPaint)이':'2차 보정용 IOPaint가'} 켜져야 시작할 수 있습니다. 켠 뒤 ‘자동 보정 준비’를 다시 누르세요.</p>}
       {engines&&!freeOk&&plan.job.options.paid&&<p className="review-note">무료 엔진이 꺼져 있어 시작하면 유료(Photoroom)로 대신 처리합니다(상한 {usd(plan.job.options.paidCap)}에서 멈춤).</p>}
       <div className="btn-row"><button type="button" className="primary" disabled={busy||!canStart} onClick={()=>start()}>시작</button><button type="button" className="subtle" disabled={busy} onClick={()=>setPlan(null)}>취소</button></div>
     </div>}

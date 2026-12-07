@@ -12,7 +12,7 @@ try{
   if(a==='defects'){calls.defects++;const b=r.request().postDataJSON();return r.fulfill({json:{model:'claude-opus-5-5',level:b.level,usage:{input_tokens:1000,output_tokens:100},regions:[]}});}
   if(a==='credits')return r.fulfill({json:{available:600,subscription:1000}});
   return r.fulfill({json:{configured:true,openai:false,photoroom:true,claude:true}});});
- await page.route('http://127.0.0.1:8081/**',r=>{calls.remove++;return r.abort();});                 // BiRefNet 꺼짐
+ await page.route('http://127.0.0.1:8081/**',r=>{if(r.request().url().includes('/remove'))calls.remove++;return r.abort();});   // BiRefNet 꺼짐(연결 확인만 실패, 누끼 요청은 세기)
  await page.route('http://127.0.0.1:8080/**',async r=>{const u=r.request().url();                    // IOPaint 켜짐(모의)
   if(u.endsWith('/api/v1/model'))return r.fulfill({json:{name:'lama'}});
   if(u.endsWith('/api/v1/inpaint')){calls.inpaint++;const img=r.request().postDataJSON().image;return r.fulfill({body:Buffer.from(img.split(',')[1],'base64'),contentType:'image/png'});}
@@ -30,6 +30,8 @@ try{
   if(a==='defects'){calls.defects++;const b=r.request().postDataJSON();return r.fulfill({json:{model:'claude-opus-5-5',level:b.level,usage:{input_tokens:1000,output_tokens:100},regions:[]}});}
   if(a==='credits')return r.fulfill({json:{available:600,subscription:1000}});
   return r.fulfill({json:{configured:true,openai:false,photoroom:true,claude:true}});});
+ // 자동 보정은 저장된 상품을 읽으므로 자동 저장이 끝나길 기다림
+ await page.waitForTimeout(300);await page.waitForFunction(()=>document.querySelector('.save-state')?.textContent==='자동 저장됨');
  const panel=page.getByLabel('자동 보정');
  await panel.locator('summary').first().click();
  const name=await page.getByLabel('상품 이름').inputValue();

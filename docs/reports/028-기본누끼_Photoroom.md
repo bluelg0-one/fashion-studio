@@ -34,7 +34,12 @@
   - 저장된 결과가 있으면 예상·과금 0.
 - 기존 ‘무료 엔진 끊김 대기’ 검사는 BiRefNet을 고른 상품으로 바꿔 그대로 확인합니다.
 - `npm run build`: 통과.
-- 브라우저 검사 `tests/studio-v2-auto-photoroom.mjs`(모의 Photoroom·IOPaint, BiRefNet 꺼짐) 결과는 아래 ‘실행 결과’에 적습니다.
+- 새 브라우저 검사 `tests/studio-v2-auto-photoroom.mjs`(모의 Photoroom·IOPaint, BiRefNet 꺼짐): 통과
+  - BiRefNet이 꺼져 있어도 시작되고(IOPaint만 필요), 준비 화면에 ‘Photoroom 2장 · $0.20’이 나옵니다.
+  - 컷 2개에 Photoroom 2회, BiRefNet 누끼 요청 0회입니다. 요약에 ‘Photoroom 누끼 $0.20’이 나옵니다.
+  - ‘다시 보정’을 하면 예상 $0.00이고 추가 호출이 0회입니다(재과금 없음).
+- 기존 검사 재통과: `?v1` studio-auto(예전 화면·BiRefNet 그대로), studio-v2-tabs, studio-autosave, studio-v2-restore.
+  - 처음에는 ‘무료 엔진’ 줄 문구 순서가 `?v1`에서도 바뀌어 studio-auto가 실패했습니다. 바뀐 문구를 모두 옷걸이 v2에서만 보이게 고쳐 `?v1` 화면은 예전 그대로입니다.
 
 ## ③ 아직 안 된 것·위험한 점
 
