@@ -61,7 +61,9 @@ test('stop in the middle → resume does not repeat finished steps; a failed cut
 });
 
 test('free engine disconnected: the cut waits (does not move on) until it is reconnected',async()=>{
- const s=store([products()[0]]),log=[],job=planAuto([products()[0]]);
+ // 028: 사장님이 BiRefNet을 고른 상품(기본은 Photoroom)
+ const bp={...products()[0]};bp.data={...bp.data,retouch:{cutout:'birefnet'}};
+ const s=store([bp]),log=[],job=planAuto([bp]);
  let down=2,checks=0,waits=0;const states=[];
  await runAuto(job,{...s,steps:mockSteps(log,{offline1:()=>down}),checkFree:async kind=>{checks++;assert.equal(kind,'birefnet');states.push(job.products[0].cuts[0].status);return --down<=0;},wait:async()=>{waits++;}});
  assert.equal(states[0],'waiting','끊기면 대기(PC 연결 끊김)');
@@ -135,4 +137,30 @@ test('014-2 QA after final: fail → retry with the plan (max 2) → still faili
  st2.qa=async()=>({status:'hold',reasons:['후면 · 떨어진 조각 1개'],checks:[],retry:{label:'1차 다시'}});st2.retry=async()=>{throw new Error('BiRefNet 꺼짐');};
  const r2=await runAuto(j2,{...s2,steps:st2});
  assert.match(r2.qa[0].reasons.join(),/다시 편집 실패: BiRefNet 꺼짐/);assert.equal(r2.qa[0].owner,true);
+});
+
+// 028 사장님 결정: 옷걸이 v2 자동 보정 1차 누끼 기본 = Photoroom(고른 값이 있으면 그 값). BiRefNet 연결을 기다리지 않음, 컷당 Photoroom 1회, 저장된 결과는 재과금 0.
+test('028 default cutout engine is Photoroom (owner choice kept): no BiRefNet wait, 1 Photoroom call per cut, estimate shows Photoroom cost, cached cuts are not charged',async()=>{
+ const p={id:'c',name:'아가일',data:{slots:{hero:slot('정면'),back:slot('후면',{retouch:{cutout:'birefnet'}}),fabric:slot('원단',{rawCut:'cached-photoroom'})}}};
+ const job=planAuto([p]);
+ assert.deepEqual(job.products[0].cuts.map(c=>[c.slotId,c.engine,c.cached]),[['hero','photoroom',false],['back','birefnet',false],['fabric','photoroom',true]]);
+ const est=estimateAuto(job);assert.equal(est.photoroomCuts,1,'저장된 결과(fabric)는 예상 비용에서 뺌');assert.equal(est.birefnetCuts,1);assert.ok(Math.abs(est.photoroom-.1)<1e-9);
+ const s=store([p]),calls=[];let checks=0;
+ const steps={...mockSteps([]),stage1:async(sl,{paid,engine})=>{calls.push([sl.label,engine,paid]);if(engine==='birefnet')throw Object.assign(new Error('BiRefNet 꺼짐'),{offline:true});
+   const charged=engine==='photoroom'&&!sl.rawCut;return {slot:{...sl,stage1:`s1:${sl.label}`,rawCut:sl.rawCut||'pr'},flags:[],cost:charged?{photoroom:PAID_STEP_COST}:null};}};
+ // BiRefNet이 꺼져 있어도 Photoroom 컷은 바로 진행, BiRefNet을 고른 컷만 대기
+ let release;const gate=new Promise(r=>{release=r;});
+ const run=runAuto(job,{...s,steps,checkFree:async kind=>{checks++;assert.equal(kind,'birefnet');return false;},wait:async()=>{if(checks>=2){release();throw Object.assign(new Error('stop'),{stopped:true});}}});
+ await gate;await run.catch(()=>{});
+ assert.deepEqual(calls.filter(c=>c[1]==='photoroom').map(c=>c[0]),['정면'],'정면은 BiRefNet을 기다리지 않고 Photoroom 1회');
+ assert.equal(job.products[0].cuts.find(c=>c.slotId==='back').status,'waiting','BiRefNet을 고른 후면만 대기');
+ assert.ok(Math.abs(job.spent.photoroom-.1)<1e-9);assert.equal(job.spent.paid,0,'유료 대체 상한과 별개');
+ // 다시 실행(이미 1차 끝난 정면은 건너뛰고, 저장된 결과 컷은 과금 없음)
+ const again=planAuto([s.db.get('c')]);assert.equal(again.products[0].cuts.find(c=>c.slotId==='hero').cached,true,'정면은 저장된 Photoroom 결과 있음 → 다시 하면 재과금 0');
+ assert.equal(estimateAuto(again).photoroomCuts,0);
+});
+test('028 cutoutEngine: photo choice > product choice > Photoroom default',async()=>{
+ const {cutoutEngine}=await import('../src/utils/autoPipeline.js');
+ assert.equal(cutoutEngine({retouch:{cutout:'birefnet'}},{}),'birefnet');assert.equal(cutoutEngine({},{retouch:{cutout:'photoroom'}}),'photoroom');assert.equal(cutoutEngine({},{}),'photoroom');
+ assert.equal(cutoutEngine({retouch:{cutout:'photoroom'}},{retouch:{cutout:'birefnet'}}),'birefnet','사진별 선택이 상품보다 우선');
 });

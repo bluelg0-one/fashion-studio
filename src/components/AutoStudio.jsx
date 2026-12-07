@@ -20,7 +20,7 @@ import DriveImportPanel from './DriveImportPanel.jsx';
 import {assignSlots} from '../utils/driveImport.js';
 import {driveThumb, driveFull, driveFullWithOriginal, refThumb} from '../utils/drivePhotos.js';
 import {markImported} from '../utils/importStore.js';
-import {runAuto, levelFlag, areaFlag, opaqueFraction, colorFlag, deltaE, regionsFlag} from '../utils/autoPipeline.js';
+import {runAuto, cutoutEngine, levelFlag, areaFlag, opaqueFraction, colorFlag, deltaE, regionsFlag} from '../utils/autoPipeline.js';
 import {claudeCost, PHOTOROOM} from '../utils/pricing.js';
 import AutoFixPanel from './AutoFixPanel.jsx';
 import {runSave, planSave, fileNames, sizeMissing, AUTO_CHANNELS} from '../utils/autoSave.js';
@@ -756,7 +756,8 @@ export default function AutoStudio({view='all'}) {
   };
   // ---- 자동 보정(010): 화면 상태가 아니라 저장된 상품 데이터로 처리하는 단계들. 순서·저장·대기는 utils/autoPipeline.js ----
   // 누끼는 무료 BiRefNet(사장님 PC)으로 고정, 유료 대체(paid)일 때만 Photoroom. 나머지 설정은 그 상품·컷의 지금 기본값 그대로.
-  const autoOptions=(slot,data,paid)=>({...sanitizeRetouch({...keepSavedHanger(data?.retouch),...(slot.retouch||{})}),cutout:paid?'photoroom':'birefnet'});
+  // 028: 옷걸이 v2는 사장님이 고른 엔진(없으면 Photoroom, 사장님 결정) · ?v1은 예전처럼 BiRefNet 고정. 무료 엔진이 꺼져 유료 대체(paid)면 Photoroom.
+  const autoOptions=(slot,data,paid,engine)=>({...sanitizeRetouch({...keepSavedHanger(data?.retouch),...(slot.retouch||{})}),cutout:paid?'photoroom':HANGER_V2?(engine||cutoutEngine(data,slot)):'birefnet'});
   const autoSteps={
     level:async(slot,{product})=>{
       const options=autoOptions(slot,product.data,false);
@@ -765,15 +766,15 @@ export default function AutoStudio({view='all'}) {
       const f=levelFlag(lv.level);
       return {slot:{...slot,...lv},flags:f?[f]:[]};
     },
-    stage1:async(slot,{paid,product})=>{
+    stage1:async(slot,{paid,product,engine})=>{
       costProduct.current=product.name;costCut.current=slot.label;
-      const options=autoOptions(slot,product.data,paid),warnings=[];
+      const options=autoOptions(slot,product.data,paid,engine),warnings=[];
       const {matte,raw,charged,restore}=await engineMatte(slot.source,warnings,options,slot.rawCut,slot.level?.angle||0,slot.workSource,slot.level?.zoom||1);
       if(restore?.status==='review')warnings.push(restore.reason);
       const ops=[],stage1=await buildStage1(matte,{options,tone:slot.tone||DEFAULT_TONE,slotId:slot.id,ref:null,ops});
       const f=areaFlag(opaqueFraction(await pixelsOf(matte)));
       return {slot:{...withEntry(slot,{matte,stage1,stage2:null,ops}),defects:null,rawCut:raw||slot.rawCut||null,hangerRestore:restore||null},
-        flags:[...(f?[f]:[]),...(paid?['무료 엔진이 꺼져 유료(Photoroom)로 누끼']:[]),...warnings],cost:charged?{paid:PHOTOROOM.perCall}:null};
+        flags:[...(f?[f]:[]),...(paid?['무료 엔진이 꺼져 유료(Photoroom)로 누끼']:[]),...warnings],cost:charged?(paid?{paid:PHOTOROOM.perCall}:{photoroom:PHOTOROOM.perCall}):null};
     },
     refLab:async slot=>{const l=dominantLab(await pixelsOf(entryOf(slot)?.stage1||slot.cutout));return {L:l.L,a:l.a,b:l.b};},
     color:async(slot,lab)=>{
