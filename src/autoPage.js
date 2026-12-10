@@ -1,5 +1,5 @@
 // 1단계 자동 편집·검수 화면(/auto.html): 결과마다 승인·반려·보류, 승인하면 구글 드라이브에 저장, 모든 결정은 검수 기록에 남김.
-import {signIn,hasToken,savedFolder,rememberFolder,checkFolder,listFolders,createFolder,uploadFinalPhotos,appendReviewLog,loadBaseModels,saveBaseModels,modelFolder,uploadModelImage,downloadModelImage,trashModelImage} from './utils/googleDrive.js';
+import {signIn,hasToken,savedFolder,rememberFolder,checkFolder,listFolders,createFolder,uploadFinalPhotos,appendReviewLog,readLessons,loadBaseModels,saveBaseModels,modelFolder,uploadModelImage,downloadModelImage,trashModelImage} from './utils/googleDrive.js';
 import {migrateLibrary,modelsFor,addModel,syncLibrary} from './utils/modelLibrary.js';
 import {tryonInputs} from './utils/modelCut.js';
 import {GARMENTS,sizeFields,newSizeRow,documentBlocks} from './utils/studioDocument.js';
@@ -11,7 +11,7 @@ import JSZip from 'jszip';
 import {uploadProductFile,productPhotoFolder} from './utils/googleDrive.js';
 
 const $=id=>document.getElementById(id);
-let clientId=null,folder=null;
+let clientId=null,folder=null,lessons=[];
 fetch('/api/studio?action=status').then(r=>r.json()).then(j=>{clientId=j.googleClientId;}).catch(()=>{});
 
 const shrink=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1024/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*s);c.height=Math.round(i.height*s);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.9));};i.onerror=no;i.src=URL.createObjectURL(f);});
@@ -46,6 +46,7 @@ async function connect() {
     if(!folder)folder=(await listFolders())[0]||await createFolder('패션스튜디오 상품');
     rememberFolder(folder);
   }
+  try{lessons=await readLessons(folder.id);}catch{}
   $('drive').textContent=`구글 드라이브 연결됨 · 폴더: ${folder.name}`;
   return folder;
 }
@@ -70,7 +71,7 @@ function card(file,original) {
     set(j.status==='passed'?'채택 가능 · 승인하시겠습니까?':'큰 결함이 남았거나 오류가 있습니다. 사장님 확인이 필요합니다.',j.status==='passed'?'ok':'no');
   }
   async function call(body) {
-    const r=await fetch('/api/autoedit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),j=await r.json();
+    const r=await fetch('/api/autoedit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lessons,...body})}),j=await r.json();
     if(!r.ok)throw new Error(j.error||'처리 실패');return j;
   }
   const approve=el('button',{textContent:'승인(드라이브 저장)',onclick:async()=>{
@@ -87,7 +88,7 @@ function card(file,original) {
   const redo=el('button',{textContent:'이 사유로 다시 편집(요금 발생)',style:'display:none',onclick:async()=>{
     const text=reason.value.trim();if(!text)return set('반려 사유를 적어 주세요.','no');
     redo.disabled=true;set('사유를 반영해 다시 편집 중…');
-    try{await log({file:file.name,decision:'rejected',reason:text,notes:state.notes});showAttempts(await call({image:original,reason:text}));}
+    try{const j=await call({image:original,reason:text});await log({file:file.name,decision:'rejected',reason:text,fix:j.fix,notes:state.notes});if(j.fix)lessons=[...lessons.filter(x=>x!==j.fix),j.fix].slice(-5);showAttempts(j);}
     catch(e){set('다시 편집 실패: '+e.message,'no');}redo.disabled=false;
   }});
   const reject=el('button',{textContent:'반려',onclick:()=>{reason.style.display='block';redo.style.display='inline';reason.focus();}});

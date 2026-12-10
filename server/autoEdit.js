@@ -56,21 +56,24 @@ export async function autoEdit(body,env=process.env,deps={}) {
   const {request=fetch,client}=deps;
   dataParts(body.image);
   const reason=String(body.reason||'').trim().slice(0,500),limit=reason?1:MAX_ATTEMPTS;
+  const lessons=(Array.isArray(body.lessons)?body.lessons:[]).map(x=>String(x).slice(0,300)).filter(Boolean).slice(-5);
+  const base=lessons.length?`${BASE_PROMPT} The owner previously rejected results for these reasons, avoid them: ${lessons.join(' ')}`:BASE_PROMPT;
   const attempts=[];let fixes=reason?[await translateReason(reason,env,client)]:[];
+  const fixEn=fixes[0];
   for(let n=1;n<=limit;n++) {
-    const prompt=fixes.length?`${BASE_PROMPT} The previous attempt had these problems, fix them: ${fixes.join(' ')}`:BASE_PROMPT;
+    const prompt=fixes.length?`${base} The previous attempt had these problems, fix them: ${fixes.join(' ')}`:base;
     let image;
     try {
       image=(await compare({engine:'gemini',image:body.image,prompt,model:body.model},env,request)).image;
       if(!image.startsWith('data:'))throw fail('편집 결과 형식이 올바르지 않습니다.',502);
       const v=await review(body.image,image,env,client);
       attempts.push({n,image,pass:v.pass,summary:v.summary,fixes:v.fixes,notes:v.notes});
-      if(v.pass)return {status:'passed',attempts};
+      if(v.pass)return {status:'passed',attempts,...(reason?{fix:fixEn}:{})};
       fixes=v.fixes;
     } catch(e) {
       attempts.push({n,image,error:e.status?e.message:'처리 중 오류가 발생했습니다.'});
       break;
     }
   }
-  return {status:'needs_owner',attempts};
+  return {status:'needs_owner',attempts,...(reason?{fix:fixEn}:{})};
 }

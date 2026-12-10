@@ -247,6 +247,15 @@ export async function appendReviewLog(folderId,record) {
   if(!f)meta.parents=[folderId];
   return uploadBlob(meta,new Blob([text+JSON.stringify(record)+'\n'],{type:'text/plain'}),f?.id);
 }
+// 최근 반려 사유의 영어 교정문(최대 5개): 다음 편집 프롬프트에 붙여 같은 실수를 줄입니다.
+export async function readLessons(folderId) {
+  const query=`'${esc(folderId)}' in parents and appProperties has { key='fashionStudio' and value='reviewlog' } and trashed=false`;
+  const f=((await (await call(`${API}/files?q=${q(query)}&fields=${q('files(id)')}&spaces=drive`)).json()).files||[])[0];
+  if(!f)return [];
+  const text=await (await call(`${API}/files/${q(f.id)}?alt=media`)).text(),out=[];
+  for(const line of text.split('\n')){try{const r=JSON.parse(line);if(r.decision==='rejected'&&r.fix&&!out.includes(r.fix))out.push(r.fix);}catch{}}
+  return out.slice(-5);
+}
 // 흰 배경 JPG, 2MB 이하(품질부터 낮추고, 그래도 크면 크기를 줄임)
 export async function finalJpg(src,maxBytes=2*1024*1024) {
   const bmp=await createImageBitmap(await (await fetch(src)).blob());
