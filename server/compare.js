@@ -8,7 +8,7 @@ const fal=path=>async({image,prompt},env,request)=>{
   if(!env.FAL_KEY)throw fail('FAL_KEY가 서버에 없습니다.',503);
   const r=await request(`https://fal.run/${path}`,{method:'POST',headers:{Authorization:`Key ${env.FAL_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({prompt,image_url:image}),signal:AbortSignal.timeout(240000)});
   const j=await r.json().catch(()=>({}));
-  if(!r.ok||!j.images?.[0]?.url)throw fail(`fal 호출 실패(${r.status})`,502);
+  if(!r.ok||!j.images?.[0]?.url)throw fail(`fal 호출 실패(${r.status})${j.detail?' · '+String(typeof j.detail==='string'?j.detail:JSON.stringify(j.detail)).slice(0,200):''}`,502);
   return j.images[0].url;
 };
 export const ENGINES={
