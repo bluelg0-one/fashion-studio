@@ -10,6 +10,9 @@
     "api/modelshot.js": {
       "maxDuration": 60
     },
+    "api/compare.js": {
+      "maxDuration": 300
+    },
     "api/instagram.js": {
       "maxDuration": 120
     }

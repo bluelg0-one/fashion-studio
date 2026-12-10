@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {compare} from './compare.js';
+const img='data:image/png;base64,AAAA',env={INSTAGRAM_POST_PASSWORD:'pw',GEMINI_API_KEY:'g',FAL_KEY:'f'};
+const res=(j,ok=true)=>({ok,status:ok?200:500,json:async()=>j});
+const body=o=>({password:'pw',image:img,prompt:'p',...o});
+test('compare: wrong or missing password is rejected before any paid call',async()=>{
+ let called=false;const req=async()=>{called=true;return res({});};
+ await assert.rejects(compare(body({password:'x',engine:'flux'}),env,req,async()=>{}),{status:401});
+ await assert.rejects(compare(body({engine:'flux'}),{FAL_KEY:'f'},req),{status:503});
+ assert.equal(called,false);
+});
+test('compare: parses gemini and fal responses',async()=>{
+ const g=await compare(body({engine:'gemini'}),env,async()=>res({candidates:[{content:{parts:[{inlineData:{mimeType:'image/png',data:'QQ=='}}]}}]}));
+ assert.equal(g.image,'data:image/png;base64,QQ==');
+ const f=await compare(body({engine:'qwen'}),env,async(u,o)=>{assert.match(u,/qwen-image-edit/);assert.equal(o.headers.Authorization,'Key f');return res({images:[{url:'https://x/y.png'}]});});
+ assert.equal(f.image,'https://x/y.png');
+});
+test('compare: provider failure and bad input become clean errors',async()=>{
+ await assert.rejects(compare(body({engine:'flux'}),env,async()=>res({},false)),{status:502});
+ await assert.rejects(compare(body({engine:'nope'}),env,async()=>res({})),{status:400});
+ await assert.rejects(compare(body({engine:'flux',image:'http://evil'}),env,async()=>res({})),{status:400});
+});
