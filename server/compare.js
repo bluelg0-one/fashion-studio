@@ -14,7 +14,7 @@ const fal=path=>async({image,prompt},env,request)=>{
 export const ENGINES={
   gemini:async({image,prompt,model:pick},env,request)=>{
     if(!env.GEMINI_API_KEY)throw fail('GEMINI_API_KEY가 서버에 없습니다.',503);
-    const {mime,data}=dataParts(image),model=pick||env.GEMINI_IMAGE_MODEL||'gemini-2.5-flash-image';
+    const {mime,data}=dataParts(image),model=pick||env.GEMINI_IMAGE_MODEL||'gemini-nano-banana-3';
     const r=await request(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'x-goog-api-key':env.GEMINI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:mime,data}}]}]}),signal:AbortSignal.timeout(240000)});
     const j=await r.json().catch(()=>({}));
     const p=j.candidates?.[0]?.content?.parts?.find(x=>(x.inlineData||x.inline_data)?.data),d=p&&(p.inlineData||p.inline_data);
