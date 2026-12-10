@@ -129,19 +129,23 @@ function card(file,original) {
       }
       cutMsg.textContent='결과를 확인하고, 저장할 것만 체크한 뒤 저장을 누르세요. 얼굴은 만들어진 뒤 앱이 턱 아래로 잘라 냅니다(자른 위치가 어색하면 알려 주세요).';
       saveCuts.style.display='inline';
+      await saveNow(true);
     }catch(e){cutMsg.className='st no';cutMsg.textContent=e.message;}
     makeCuts.disabled=false;make3.disabled=false;
   }
   const makeCuts=el('button',{textContent:'선택한 엔진으로 모델컷 비교(유료)',onclick:()=>{const use=picks.filter(x=>x.c.checked);go(use,`${use.map(x=>x.label).join(', ')} — 엔진마다 1장씩 유료로 만듭니다. 진행할까요?`);}});
   const make3=el('button',{textContent:'모델컷 3장 만들기 (나노바나나 기본 · 포즈 3가지)',className:'primary',onclick:()=>go(POSES.map(([n,pose])=>({id:'geminiTryon',label:`나노바나나 · ${n}`,pose})),'나노바나나로 같은 모델에 포즈를 달리한 모델컷 3장을 유료로 만듭니다. 진행할까요?')});
-  const saveCuts=el('button',{textContent:'1단계 + 체크한 모델컷 드라이브에 저장',style:'display:none',onclick:async()=>{
+  // 생성이 끝나면 자동으로 저장하고, 체크를 바꾼 뒤에는 이 버튼으로 다시 저장합니다(체크 해제한 컷은 드라이브에서 휴지통으로).
+  async function saveNow(auto) {
+    if(!chosen.length)return;
     try{
-      const f=await connect();cutMsg.textContent='드라이브에 저장 중…';
+      const f=await connect();cutMsg.className='st';cutMsg.textContent=auto?'생성된 모델컷을 드라이브에 자동 저장 중…':'드라이브에 저장 중…';
       await uploadFinalPhotos(f.id,product,[{slotId:'step1',label:'1단계 편집',image:state.image},...chosen.map((c,i)=>({slotId:'model'+(i+1),label:`모델컷 ${i+1} ${c.label}`,image:c.image}))]);
-      await log({file:file.name,decision:'modelcuts_saved',engines:chosen.map(c=>c.label)});
-      cutMsg.className='st ok';cutMsg.textContent=`저장했습니다 · 드라이브 '${f.name}' 폴더`;
+      await log({file:file.name,decision:'modelcuts_saved',auto,engines:chosen.map(c=>c.label)});
+      cutMsg.className='st ok';cutMsg.textContent=`${auto?'자동 저장했습니다':'저장했습니다'} · 드라이브 '${f.name}' 폴더 (모델컷 ${chosen.length}장)`;
     }catch(e){cutMsg.className='st no';cutMsg.textContent='저장 실패: '+e.message;}
-  }});
+  }
+  const saveCuts=el('button',{textContent:'체크한 모델컷만 다시 저장',style:'display:none',onclick:()=>saveNow(false)});
   box.append(el('div',{className:'act'},slot,...picks.map(x=>x.node)),el('div',{className:'act'},make3,makeCuts,saveCuts),cutMsg,cutsRow);
   // 상세페이지: 승인한 1단계 사진 + 모델컷 + 문구 + 사이즈표(사장님 입력) → 한 장의 PNG
   const T={name:el('input',{placeholder:'상품명',size:30}),intro:el('input',{placeholder:'소개 한 줄',size:50}),desc:el('textarea',{placeholder:'상품 설명',rows:3,style:'width:100%'}),
