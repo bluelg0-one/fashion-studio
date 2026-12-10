@@ -1,5 +1,7 @@
 // 1단계 자동 편집·검수 화면(/auto.html): 결과마다 승인·반려·보류, 승인하면 구글 드라이브에 저장, 모든 결정은 검수 기록에 남김.
-import {signIn,hasToken,savedFolder,rememberFolder,checkFolder,listFolders,createFolder,uploadFinalPhotos,appendReviewLog} from './utils/googleDrive.js';
+import {signIn,hasToken,savedFolder,rememberFolder,checkFolder,listFolders,createFolder,uploadFinalPhotos,appendReviewLog,loadBaseModels,downloadModelImage} from './utils/googleDrive.js';
+import {migrateLibrary,modelsFor} from './utils/modelLibrary.js';
+import {tryonInputs} from './utils/modelCut.js';
 
 const $=id=>document.getElementById(id);
 let clientId=null,folder=null;
@@ -8,6 +10,8 @@ fetch('/api/studio?action=status').then(r=>r.json()).then(j=>{clientId=j.googleC
 const shrink=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1024/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*s);c.height=Math.round(i.height*s);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.9));};i.onerror=no;i.src=URL.createObjectURL(f);});
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e;};
 const fig=(src,cap,cls)=>{const f=el('figure');if(src)f.append(el('img',{src}));f.append(el('figcaption',{textContent:cap,className:cls||''}));return f;};
+const toJpeg=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0);ok(c.toDataURL('image/jpeg',.92));};i.onerror=no;i.src=src;});
+const SLOT_LABEL={top:'상의(상반신)',bottom:'하의(하반신)',dress:'원피스'};
 const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36);};
 
 async function connect() {
@@ -31,7 +35,7 @@ async function log(record) {
 }
 
 function card(file,original) {
-  const state={image:null,notes:[]},product={id:'auto-'+hash(file.name),name:file.name.replace(/\.[^.]+$/,'')};
+  const state={image:null,notes:[],cuts:[]},product={id:'auto-'+hash(file.name),name:file.name.replace(/\.[^.]+$/,'')};
   const head=el('div',{className:'hd',textContent:`${file.name}`}),row=el('div',{className:'row'},fig(original,'원본'));
   const status=el('div',{className:'st'}),actions=el('div',{className:'act'}),box=el('div',{},head,row,status,actions);
   const set=(t,cls='')=>{status.textContent=t;status.className='st '+cls;};
@@ -64,6 +68,64 @@ function card(file,original) {
     catch(e){set('다시 편집 실패: '+e.message,'no');}redo.disabled=false;
   }});
   const reject=el('button',{textContent:'반려',onclick:()=>{reason.style.display='block';redo.style.display='inline';reason.focus();}});
+  // 모델컷 엔진 비교: 같은 기본 모델 사진 + 같은 옷으로 여러 엔진을 돌려 나란히 보고, 마음에 드는 것만 골라 저장합니다(유료).
+  const slot=el('select',{},...Object.entries(SLOT_LABEL).map(([v,t])=>el('option',{value:v,textContent:t})));
+  const ENG=[['google','Google 가상 피팅(Virtual Try-On)','약 $0.06/장(추정)'],['geminiTryon','나노바나나(Gemini) 사람+옷','Gemini 요금'],['fashn','FASHN 가상 피팅','약 $0.075~/장(추정)']];
+  const picks=ENG.map(([id,label,cost])=>{const c=el('input',{type:'checkbox',checked:true});return {id,label,c,node:el('label',{style:'margin-right:10px'},c,` ${label} (${cost})`)};});
+  const cutsRow=el('div',{className:'row'}),cutMsg=el('div',{className:'st'});
+  const chosen=[];
+  async function runEngine(id,person,garment,composition) {
+    if(id==='google'){
+      const r=await fetch('/api/modelshot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'run',provider:'google',model_name:'virtual-try-on',inputs:{person_image:person,product_image:garment,sample_count:1}})}),j=await r.json();
+      if(!r.ok)throw new Error(j.error||'Google 가상 피팅 실패');return j.output[0];
+    }
+    if(id==='geminiTryon'){
+      const r=await fetch('/api/compare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({engine:'geminiTryon',image:person,image2:garment,prompt:'try-on'})}),j=await r.json();
+      if(!r.ok)throw new Error(j.error||'나노바나나 실패');return j.image;
+    }
+    const post=b=>fetch('/api/modelshot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error||'FASHN 오류');return j;});
+    const {id:job}=await post({action:'run',provider:'fashn',model_name:'tryon-v1.6',inputs:tryonInputs({person,garment,composition,samples:1})});
+    for(let i=0;i<40;i++){
+      await new Promise(r=>setTimeout(r,3000));
+      const st=await post({action:'status',provider:'fashn',id:job});
+      if(st.status==='failed')throw new Error('FASHN 실패: '+st.error);
+      if(st.status==='completed'&&st.output?.[0])return (await post({action:'fetch',url:st.output[0]})).dataUrl;
+    }
+    throw new Error('FASHN 결과가 시간 안에 나오지 않았습니다.');
+  }
+  const makeCuts=el('button',{textContent:'선택한 엔진으로 모델컷 비교(유료)',onclick:async()=>{
+    const use=picks.filter(x=>x.c.checked);
+    if(!state.image||!use.length)return cutMsg.textContent='1단계 결과와 엔진을 확인하세요.';
+    if(!confirm(`${use.map(x=>x.label).join(', ')} — 엔진마다 1장씩 유료로 만듭니다. 진행할까요?`))return;
+    makeCuts.disabled=true;cutMsg.className='st';cutMsg.textContent='기본 모델 사진을 불러오는 중…';
+    try{
+      const f=await connect(),lib=migrateLibrary(await loadBaseModels(f.id)||{}),m=modelsFor(lib,slot.value)[0];
+      if(!m)throw new Error(`드라이브에 '${SLOT_LABEL[slot.value]}' 기본 모델 사진이 없습니다. 기존 앱(/)의 '모델컷' 탭에서 모델을 먼저 등록해 주세요.`);
+      const person=await toJpeg(m.image||await downloadModelImage(m.fileId)),garment=await toJpeg(state.image);
+      chosen.length=0;cutsRow.textContent='';saveCuts.style.display='none';
+      for(const x of use){
+        cutMsg.textContent=`${x.label} 처리 중…`;
+        try{
+          const src=await runEngine(x.id,person,garment,slot.value);
+          const keep=el('input',{type:'checkbox',checked:true,onchange:()=>{keep.checked?chosen.push(entry):chosen.splice(chosen.indexOf(entry),1);}}),entry={image:src,label:x.label};
+          chosen.push(entry);
+          const fg=fig(src,x.label);fg.append(el('label',{},keep,' 저장에 포함'));cutsRow.append(fg);
+        }catch(e){cutsRow.append(fig(null,`${x.label} 실패: ${e.message}`,'no'));}
+      }
+      cutMsg.textContent='엔진별 결과를 비교하고, 저장할 것만 체크한 뒤 저장을 누르세요. 얼굴이 보이면 기본 모델 사진을 확인해 주세요.';
+      saveCuts.style.display='inline';
+    }catch(e){cutMsg.className='st no';cutMsg.textContent=e.message;}
+    makeCuts.disabled=false;
+  }});
+  const saveCuts=el('button',{textContent:'1단계 + 체크한 모델컷 드라이브에 저장',style:'display:none',onclick:async()=>{
+    try{
+      const f=await connect();cutMsg.textContent='드라이브에 저장 중…';
+      await uploadFinalPhotos(f.id,product,[{slotId:'step1',label:'1단계 편집',image:state.image},...chosen.map((c,i)=>({slotId:'model'+(i+1),label:`모델컷 ${i+1} ${c.label}`,image:c.image}))]);
+      await log({file:file.name,decision:'modelcuts_saved',engines:chosen.map(c=>c.label)});
+      cutMsg.className='st ok';cutMsg.textContent=`저장했습니다 · 드라이브 '${f.name}' 폴더`;
+    }catch(e){cutMsg.className='st no';cutMsg.textContent='저장 실패: '+e.message;}
+  }});
+  box.append(el('div',{className:'act'},slot,...picks.map(x=>x.node)),el('div',{className:'act'},makeCuts,saveCuts),cutMsg,cutsRow);
   actions.append(approve,reject,hold,reason,redo);
   return {box,run:async()=>{set('편집·검수 중… (1~2분)');try{showAttempts(await call({image:original}));}catch(e){set('실패: '+e.message,'no');}}};
 }

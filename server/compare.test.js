@@ -21,3 +21,9 @@ test('compare: gemini uses the requested model id and surfaces the provider mess
  assert.match(url,/models\/my-model\.1:generateContent/);
  await assert.rejects(compare(body({engine:'gemini',model:'a/b?x'}),env,async()=>res({})),{status:400});
 });
+test('compare: geminiTryon sends the person photo then the garment photo',async()=>{
+ let parts;
+ const r=await compare({engine:'geminiTryon',image:img,image2:'data:image/jpeg;base64,BBBB',prompt:'x'},env,async(u,o)=>{parts=JSON.parse(o.body).contents[0].parts;return res({candidates:[{content:{parts:[{inlineData:{mimeType:'image/png',data:'QQ=='}}]}}]});});
+ assert.equal(parts[1].inline_data.data,'AAAA');assert.equal(parts[2].inline_data.data,'BBBB');assert.ok(r.image.startsWith('data:image/png'));
+ await assert.rejects(compare({engine:'geminiTryon',image:img,image2:'http://x',prompt:'x'},env,async()=>res({})),{status:400});
+});
