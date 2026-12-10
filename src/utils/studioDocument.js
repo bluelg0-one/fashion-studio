@@ -78,7 +78,7 @@ export function documentBlocks({slots,fitEnabled,texts,garment,rows,v2=HANGER_V2
     if(modelCut?.enabled&&modelCut.slot?.image)list.push(modelCut.slot.image);
     if(!list.length||!MODEL_CUT_V2.enabled)return;
     text(texts.modelTitle||modelCut?.title||'Model',size,'section',{section:'model'});
-    for(const src of list){blocks.push({kind:'image',src,label:MODEL_CUT_V2.label,role:'photo',ai:true});text(MODEL_CUT_V2.label,18,'note',{ai:true});}
+    for(const src of list){blocks.push({kind:'image',src,label:MODEL_CUT_V2.label,role:'photo',ai:true});text(MODEL_CUT_V2.label,24,'note',{ai:true});}
   };
   const derivedDetails=()=>{const order=d=>{const i=DETAIL_ORDER_V2.indexOf(d.derived.detail);return i<0?99:i;};return Object.values(slots).filter(s=>s?.derived?.from&&s.enabled!==false&&s.image).sort((a,b)=>order(a)-order(b));};
   // 두손 베이직(015): DOOSON → 상품명 → 소개 한 줄 → 정면(크게) → 영문 문구 → 후면 → COLOR CHOICE(2색 이상) → DETAIL(설명 없음) → SIZE → INFO → [모델컷 자리, 꺼짐]
@@ -123,7 +123,9 @@ export function documentBlocks({slots,fitEnabled,texts,garment,rows,v2=HANGER_V2
     sizeBlocks(blocks,text,{...texts,sizeTitle:texts.sizeTitle||'Size'},garment,rows);
     const info=INFO_FIELDS.filter(([k])=>texts[k]?.trim()).map(([k,label])=>[label,texts[k].trim()]);
     if(info.length){text(texts.infoTitle||'Info',30,'section',{section:'info'});blocks.push({kind:'table',role:'info',headers:['항목','내용'],rows:info});}
-    modelBlocks(30);
+    text('※ 모니터·조명에 따라 실제 색상과 다르게 보일 수 있습니다.',24,'note',{colorNote:true});
+    const before=blocks.length;modelBlocks(30);
+    if(blocks.length>before)text('※ 모델 컷은 AI로 만든 이미지이며, 실제 상품과 같은 옷입니다. 색·핏은 상품 사진을 기준으로 확인해 주세요.',24,'note',{ai:true});
     return blocks;
   }
   picture(slots.hero,'hero');

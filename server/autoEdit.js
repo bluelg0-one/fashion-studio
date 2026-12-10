@@ -20,8 +20,10 @@ pass=false ONLY for a MAJOR defect, one that is worth a costly re-edit:
 - holes, see-through gaps or missing patches inside the garment
 - buttons, drawstrings, pockets, collars or hoods added, removed, duplicated or redrawn
 - the silhouette, sleeve length or proportions clearly changed
+- the garment is cut off by the frame, clearly off-center, tiny in the frame, or a strong gray shadow remains (marketplaces require a pure white background with the product centered)
+- color, pattern or fabric look changed from the original, or fine details (logo, text, stitching) were altered
 Otherwise pass=true. Neck labels and wrinkles may be ignored.
-notes: list EVERY smaller difference you can see (texture smoothed, color slightly shifted, edge halo or blur, stitch pattern altered, hanger-covered area filled unnaturally). Short Korean phrases. Be strict here: an empty list only if you truly see nothing.
+notes: also mention a faint shadow, slight off-center placement, or low sharpness. List EVERY smaller difference you can see (texture smoothed, color slightly shifted, edge halo or blur, stitch pattern altered, hanger-covered area filled unnaturally). Short Korean phrases. Be strict here: an empty list only if you truly see nothing.
 summary: one Korean sentence for the shop owner. fixes: only if pass=false, short English instructions an image editor can follow to correct exactly the major defects (empty when passing).`;
 
 export async function review(original,edited,env,client) {

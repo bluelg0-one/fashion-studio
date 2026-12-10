@@ -85,7 +85,7 @@ test('015 두손 베이직 order: DOOSON → name → front → back → COLOR C
  const colors=[{name:'아이보리',src:'data:image/png;base64,I',current:true},{name:'네이비',src:'data:image/png;base64,N'}];
  const blocks=documentBlocks({v2:true,layout:'dooson',slots:v2Slots(),texts:{...v2Texts,intro:'부드러운 니트',tagline:'Everyday knit'},garment:'long-top',rows:[newSizeRow()],colors});
  const units=themeUnits(blocks,THEMES.dooson);
- assert.deepEqual(units.map(u=>u.type),['brand','headline','intro','hero','tagline','photo','section','colors','section','photo','photo','photo','section','guide','table','note','section','info']);
+ assert.deepEqual(units.map(u=>u.type),['brand','headline','intro','hero','tagline','photo','section','colors','section','photo','photo','photo','section','guide','table','note','section','info','note']);
  assert.equal(units[0].value,'DOOSON');
  assert.deepEqual(units.filter(u=>u.type==='section').map(u=>u.value),['Color choice','Detail','Size','Info']);
  assert.deepEqual(units.slice(9,12).map(u=>u.src.split(',')[1]),['neckline','fabric','cuff'],'넥라인 → 소재 → 소매');
