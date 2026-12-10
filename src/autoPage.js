@@ -4,6 +4,10 @@ import {migrateLibrary,modelsFor,addModel,syncLibrary} from './utils/modelLibrar
 import {tryonInputs} from './utils/modelCut.js';
 import {GARMENTS,sizeFields,newSizeRow,documentBlocks} from './utils/studioDocument.js';
 import {renderDocument} from './utils/studioImages.js';
+import {instagramSlides,postedSlides,aiLineOf,aiPositions,hasAiNotice,hashtagProblem,ensureBrand} from './utils/instagramPlan.js';
+import {renderSlides,blobToDataUrl} from './utils/instagramExport.js';
+import {renderPhoto,splitDetail} from './utils/coupangPackage.js';
+import JSZip from 'jszip';
 import {uploadProductFile,productPhotoFolder} from './utils/googleDrive.js';
 
 const $=id=>document.getElementById(id);
@@ -25,6 +29,12 @@ async function cropCut(src,composition) {
   const c=document.createElement('canvas');c.width=im.width;c.height=im.height-top;c.getContext('2d').drawImage(im,0,top,im.width,c.height,0,0,im.width,c.height);
   return {src:c.toDataURL('image/jpeg',.93),note:`위 ${Math.round(top/im.height*100)}%를 잘라 냄`};
 }
+async function igApi(action,body) {
+  const r=await fetch(`/api/instagram?action=${action}`,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
+  let j;try{j=await r.json();}catch{throw new Error(`서버 응답을 읽을 수 없습니다 (${r.status}).`);}
+  if(!r.ok)throw new Error(j.error||'서버 요청에 실패했습니다.');return j;
+}
+const IG_PW_KEY='fashion-studio-instagram-password';
 const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36);};
 
 async function connect() {
@@ -181,6 +191,53 @@ function card(file,original) {
       await log({file:file.name,decision:'detailpage_saved'});pageMsg.className='st ok';pageMsg.textContent=`저장했습니다 · 드라이브 '${f.name}' / '${pf.name}' 폴더(1단계·모델컷과 같은 폴더)`;}
     catch(e){pageMsg.className='st no';pageMsg.textContent='저장 실패: '+e.message;}}});
   box.append(el('h3',{textContent:'상세페이지'}),el('div',{className:'act'},'옷 종류 ',garment,' ',T.name,' ',T.intro),el('div',{},T.desc),el('div',{className:'act'},T.material,' ',T.care,' ',T.fit),el('div',{},'사이즈표(직접 입력):',sizeBox),el('div',{className:'act'},copyBtn,makePage,savePage),pageMsg,pagePrev);
+  // ---- 등록: 인스타그램 게시 / 쿠팡 이미지 묶음 / 네이버(미연동) ----
+  const regMsg=el('div',{className:'st'}),igCap=el('textarea',{rows:6,style:'width:100%',placeholder:'인스타 캡션(아래 "캡션 초안"을 누르면 채워집니다)'}),igTags=el('input',{placeholder:'해시태그 (최대 5개, 예: #데일리룩 #여성의류)',size:40});
+  const igPw=el('input',{type:'password',placeholder:'게시 비밀번호',size:16,autocomplete:'off'});try{igPw.value=localStorage.getItem(IG_PW_KEY)||'';}catch{}
+  const slideList=()=>instagramSlides({slots:{hero:{enabled:true,image:state.image,label:'정면'}},modelCuts:chosen.map((c,i)=>({id:i,src:c.image,enabled:true})),colors:[],garment:garment.value,rows});
+  const igDraft=el('button',{textContent:'캡션 초안',onclick:()=>{
+    const list=slideList(),ai=aiLineOf(list);
+    igCap.value=[T.name.value,T.intro.value,'',ai,'',ensureBrand(igTags.value)].filter((x,i,a)=>x||(i>0&&a[i-1])).join('\n').trim();
+    regMsg.className='st';regMsg.textContent='초안입니다. 소재·가격 같은 확인된 내용만 직접 더하세요. AI 모델컷이 포함되면 AI 표시 문구가 필요합니다.';}});
+  const igPost=el('button',{textContent:'인스타그램에 게시',onclick:async()=>{
+    if(!state.image)return regMsg.textContent='먼저 1단계 결과가 필요합니다.';
+    const list=slideList(),caption=igCap.value.trim(),prob=hashtagProblem(caption);
+    if(!caption)return regMsg.textContent='캡션을 먼저 적어 주세요.';
+    if(prob)return regMsg.textContent=prob;
+    if(aiPositions(list)&&!hasAiNotice(caption))return regMsg.textContent='AI 모델컷이 들어 있어 캡션에 "AI로 만든 이미지" 표시가 필요합니다. "캡션 초안"을 누르면 문구가 들어갑니다.';
+    if(!igPw.value)return regMsg.textContent='게시 비밀번호를 입력하세요.';
+    const n=postedSlides(list).length;
+    if(!confirm(`사진 ${n}장과 캡션을 인스타그램에 지금 바로 게시합니다.\n게시한 뒤에는 인스타그램 앱에서만 수정·삭제할 수 있습니다. 게시할까요?`))return;
+    igPost.disabled=true;regMsg.className='st';
+    try{
+      localStorage.setItem(IG_PW_KEY,igPw.value);
+      regMsg.textContent='사진을 인스타 규격으로 바꾸는 중…';const blobs=(await renderSlides(list)).map(r=>r.blob),urls=[];
+      for(let i=0;i<blobs.length;i++){regMsg.textContent=`${i+1}/${blobs.length} 사진 올리는 중…`;urls.push((await igApi('upload',{password:igPw.value,image:await blobToDataUrl(blobs[i])})).url);}
+      regMsg.textContent='인스타그램에 게시하는 중 (최대 1분)…';
+      const r=await igApi('publish',{password:igPw.value,caption,urls});
+      await log({file:file.name,decision:'instagram_posted',count:r.count,permalink:r.permalink||''});
+      regMsg.className='st ok';regMsg.textContent=`인스타그램 게시 완료 · 사진 ${r.count}장${r.username?` · @${r.username}`:''}`;
+      if(r.permalink)regMsg.append(' ',el('a',{href:r.permalink,target:'_blank',rel:'noreferrer',textContent:'게시물 보기'}));
+    }catch(e){regMsg.className='st no';regMsg.textContent='게시 실패: '+e.message;}
+    igPost.disabled=false;}});
+  const cpBtn=el('button',{textContent:'쿠팡 이미지 묶음(ZIP) 만들기',onclick:async()=>{
+    if(!state.image)return regMsg.textContent='먼저 1단계 결과가 필요합니다.';
+    if(!pageBlob.b)return regMsg.textContent='먼저 위 상세페이지의 "미리보기 만들기"를 눌러 주세요(상세 이미지를 나누려면 필요합니다).';
+    cpBtn.disabled=true;regMsg.className='st';regMsg.textContent='쿠팡 규격으로 바꾸는 중…';
+    try{
+      const zip=new JSZip(),main=await renderPhoto(state.image);zip.file('대표_01.jpg',main.blob);
+      for(const [i,c] of chosen.entries())zip.file(`추가_${String(i+1).padStart(2,'0')}.jpg`,(await renderPhoto(c.image,{ai:true})).blob);
+      const parts=await splitDetail(pageBlob.b);parts.forEach((p,i)=>zip.file(`상세_${String(i+1).padStart(2,'0')}.jpg`,p.blob));
+      zip.file('안내.txt',`쿠팡 WING 상품 등록에 올리는 이미지 묶음입니다(${product.name}).\n- 대표_01: 대표 이미지 (1000x1000 흰 배경)\n- 추가_*: 추가 이미지(AI 모델컷은 'AI 모델 컷' 표시 포함)\n- 상세_*: 상세 설명 이미지(위에서 아래 순서)\n카테고리·가격·상품고시·옵션은 이 묶음에 없습니다. WING에서 직접 입력하세요.\n`);
+      const blob=await zip.generateAsync({type:'blob'}),a=el('a',{href:URL.createObjectURL(blob),download:`coupang_${product.id}.zip`});document.body.append(a);a.click();a.remove();
+      let saved='';try{const f=await connect(),pf=await productPhotoFolder(f.id,product);await uploadProductFile(pf.id,product,{kind:'coupangzip',name:`${product.name} 쿠팡 이미지.zip`,blob});saved=' · 드라이브 상품 폴더에도 저장했습니다';}catch{saved=' · (드라이브 저장은 연결 후 가능)';}
+      await log({file:file.name,decision:'coupang_zip',photos:1+chosen.length,detail:parts.length});
+      regMsg.className='st ok';regMsg.textContent=`쿠팡 이미지 묶음을 내려받았습니다 (대표 1 · 추가 ${chosen.length} · 상세 ${parts.length})${saved}`;
+    }catch(e){regMsg.className='st no';regMsg.textContent='만들기 실패: '+e.message;}cpBtn.disabled=false;}});
+  box.append(el('h3',{textContent:'등록'}),
+    el('div',{},el('b',{textContent:'인스타그램 '}),'(정면 + 모델컷 최대 2장 + 사이즈 입력 시 사이즈 카드)'),el('div',{},igTags),el('div',{},igCap),el('div',{className:'act'},igPw,igDraft,igPost),
+    el('div',{},el('b',{textContent:'쿠팡 '}),'(자동 등록은 아직 불가: 이미지 묶음만 만들어 드립니다. 올리기·가격·카테고리는 WING에서 직접)'),el('div',{className:'act'},cpBtn),
+    el('div',{},el('b',{textContent:'네이버 스마트스토어 '}),'아직 연동 전입니다(판매자 API 승인·키가 필요하며 승인 상태는 확인하지 못했습니다).'),regMsg);
   actions.append(approve,reject,hold,reason,redo);
   return {box,run:async()=>{set('편집·검수 중… (1~2분)');try{showAttempts(await call({image:original}));}catch(e){set('실패: '+e.message,'no');}}};
 }
