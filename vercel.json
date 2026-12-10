@@ -10,6 +10,9 @@
     "api/modelshot.js": {
       "maxDuration": 60
     },
+    "api/autoedit.js": {
+      "maxDuration": 300
+    },
     "api/compare.js": {
       "maxDuration": 300
     },
