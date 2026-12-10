@@ -21,3 +21,9 @@ test('compare: provider failure and bad input become clean errors',async()=>{
  await assert.rejects(compare(body({engine:'nope'}),env,async()=>res({})),{status:400});
  await assert.rejects(compare(body({engine:'flux',image:'http://evil'}),env,async()=>res({})),{status:400});
 });
+test('compare: gemini uses the requested model id and surfaces the provider message',async()=>{
+ let url;
+ await assert.rejects(compare(body({engine:'gemini',model:'my-model.1'}),env,async u=>{url=u;return res({error:{message:'model not found'}},false);}),e=>e.status===502&&/model not found/.test(e.message));
+ assert.match(url,/models\/my-model\.1:generateContent/);
+ await assert.rejects(compare(body({engine:'gemini',model:'a/b?x'}),env,async()=>res({})),{status:400});
+});

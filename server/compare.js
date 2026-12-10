@@ -12,13 +12,13 @@ const fal=path=>async({image,prompt},env,request)=>{
   return j.images[0].url;
 };
 export const ENGINES={
-  gemini:async({image,prompt},env,request)=>{
+  gemini:async({image,prompt,model:pick},env,request)=>{
     if(!env.GEMINI_API_KEY)throw fail('GEMINI_API_KEY가 서버에 없습니다.',503);
-    const {mime,data}=dataParts(image),model=env.GEMINI_IMAGE_MODEL||'gemini-2.5-flash-image';
+    const {mime,data}=dataParts(image),model=pick||env.GEMINI_IMAGE_MODEL||'gemini-2.5-flash-image';
     const r=await request(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'x-goog-api-key':env.GEMINI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:mime,data}}]}]}),signal:AbortSignal.timeout(240000)});
     const j=await r.json().catch(()=>({}));
     const p=j.candidates?.[0]?.content?.parts?.find(x=>(x.inlineData||x.inline_data)?.data),d=p&&(p.inlineData||p.inline_data);
-    if(!r.ok||!d)throw fail(`Gemini 호출 실패(${r.status}) · 모델 ${model}`,502);
+    if(!r.ok||!d)throw fail(`Gemini 호출 실패(${r.status}) · 모델 ${model}${j.error?.message?' · '+String(j.error.message).slice(0,200):''}`,502);
     return `data:${d.mimeType||d.mime_type||'image/png'};base64,${d.data}`;
   },
   flux:fal('fal-ai/flux-pro/kontext'),
@@ -34,6 +34,8 @@ export async function compare(body,env=process.env,request=fetch,delay=ms=>new P
   const prompt=String(body.prompt||'').slice(0,2000);
   if(!prompt)throw fail('지시문이 비어 있습니다.',400);
   dataParts(body.image);
-  const t=Date.now(),image=await run({image:body.image,prompt},env,request);
+  const model=body.model?String(body.model):undefined;
+  if(model&&!/^[\w.-]{1,80}$/.test(model))throw fail('모델 ID 형식이 올바르지 않습니다.',400);
+  const t=Date.now(),image=await run({image:body.image,prompt,model},env,request);
   return {engine:body.engine,image,seconds:Math.round((Date.now()-t)/100)/10};
 }
