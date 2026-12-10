@@ -22,6 +22,16 @@ export const ENGINES={
     if(!r.ok||!d)throw fail(`Gemini 호출 실패(${r.status}) · 모델 ${model}${j.error?.message?' · '+String(j.error.message).slice(0,200):''}`,502);
     return `data:${d.mimeType||d.mime_type||'image/png'};base64,${d.data}`;
   },
+  // 사진 없이 글만으로 만듭니다(기본 모델 후보 생성용)
+  geminiText:async({prompt,model:pick},env,request)=>{
+    if(!env.GEMINI_API_KEY)throw fail('GEMINI_API_KEY가 서버에 없습니다.',503);
+    const model=pick||env.GEMINI_IMAGE_MODEL||'gemini-nano-banana-3';
+    const r=await request(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'x-goog-api-key':env.GEMINI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]}),signal:AbortSignal.timeout(240000)});
+    const j=await r.json().catch(()=>({}));
+    const p=j.candidates?.[0]?.content?.parts?.find(x=>(x.inlineData||x.inline_data)?.data),d=p&&(p.inlineData||p.inline_data);
+    if(!r.ok||!d)throw fail(`Gemini 호출 실패(${r.status}) · 모델 ${model}${j.error?.message?' · '+String(j.error.message).slice(0,200):''}`,502);
+    return `data:${d.mimeType||d.mime_type||'image/png'};base64,${d.data}`;
+  },
   geminiTryon:async({image,image2,model:pick},env,request)=>{
     if(!env.GEMINI_API_KEY)throw fail('GEMINI_API_KEY가 서버에 없습니다.',503);
     const a=dataParts(image),b=dataParts(image2),model=pick||env.GEMINI_IMAGE_MODEL||'gemini-nano-banana-3';
@@ -40,7 +50,7 @@ export async function compare(body,env=process.env,request=fetch) {
   if(!run)throw fail('알 수 없는 엔진입니다.',400);
   const prompt=String(body.prompt||'').slice(0,2000);
   if(!prompt)throw fail('지시문이 비어 있습니다.',400);
-  dataParts(body.image);
+  if(body.engine!=='geminiText')dataParts(body.image);
   if(body.image2)dataParts(body.image2);
   const model=body.model?String(body.model):undefined;
   if(model&&!/^[\w.-]{1,80}$/.test(model))throw fail('모델 ID 형식이 올바르지 않습니다.',400);

@@ -27,3 +27,7 @@ test('compare: geminiTryon sends the person photo then the garment photo',async(
  assert.equal(parts[1].inline_data.data,'AAAA');assert.equal(parts[2].inline_data.data,'BBBB');assert.ok(r.image.startsWith('data:image/png'));
  await assert.rejects(compare({engine:'geminiTryon',image:img,image2:'http://x',prompt:'x'},env,async()=>res({})),{status:400});
 });
+test('compare: geminiText needs no input photo',async()=>{
+ const r=await compare({engine:'geminiText',prompt:'a model'},env,async(u,o)=>{assert.equal(JSON.parse(o.body).contents[0].parts.length,1);return res({candidates:[{content:{parts:[{inlineData:{mimeType:'image/png',data:'QQ=='}}]}}]});});
+ assert.ok(r.image.startsWith('data:image/png'));
+});

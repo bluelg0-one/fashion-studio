@@ -1,6 +1,6 @@
 // 1단계 자동 편집·검수 화면(/auto.html): 결과마다 승인·반려·보류, 승인하면 구글 드라이브에 저장, 모든 결정은 검수 기록에 남김.
-import {signIn,hasToken,savedFolder,rememberFolder,checkFolder,listFolders,createFolder,uploadFinalPhotos,appendReviewLog,loadBaseModels,downloadModelImage} from './utils/googleDrive.js';
-import {migrateLibrary,modelsFor} from './utils/modelLibrary.js';
+import {signIn,hasToken,savedFolder,rememberFolder,checkFolder,listFolders,createFolder,uploadFinalPhotos,appendReviewLog,loadBaseModels,saveBaseModels,modelFolder,uploadModelImage,downloadModelImage,trashModelImage} from './utils/googleDrive.js';
+import {migrateLibrary,modelsFor,addModel,syncLibrary} from './utils/modelLibrary.js';
 import {tryonInputs} from './utils/modelCut.js';
 
 const $=id=>document.getElementById(id);
@@ -102,7 +102,7 @@ function card(file,original) {
       const f=await connect(),lib=migrateLibrary(await loadBaseModels(f.id)||{}),m=modelsFor(lib,slot.value)[0];
       if(!m)throw new Error(`드라이브에 '${SLOT_LABEL[slot.value]}' 기본 모델 사진이 없습니다. 기존 앱(/)의 '모델컷' 탭에서 모델을 먼저 등록해 주세요.`);
       const person=await toJpeg(m.image||await downloadModelImage(m.fileId)),garment=await toJpeg(state.image);
-      chosen.length=0;cutsRow.textContent='';saveCuts.style.display='none';
+      chosen.length=0;cutsRow.textContent='';saveCuts.style.display='none';cutsRow.append(fig(person,`기준 모델 · ${m.name||''} (모든 엔진 동일)`),fig(garment,'입힐 옷'));
       for(const x of use){
         cutMsg.textContent=`${x.label} 처리 중…`;
         try{
@@ -141,3 +141,35 @@ $('go').onclick=async()=>{
   }
   $('msg').textContent='끝났습니다. 아래 사진마다 승인·반려·보류를 눌러 주세요.';$('go').disabled=false;
 };
+
+// ---- 기본 모델 만들기: 모든 엔진이 같은 사람 사진으로 비교되도록 '기준 모델'을 먼저 정해 드라이브 모델보관함에 저장합니다 ----
+const driveDeps=id=>({loadIndex:()=>loadBaseModels(id),saveIndex:v=>saveBaseModels(id,v),folder:()=>modelFolder(id),upload:(f,m)=>uploadModelImage(f,m),download:fid=>downloadModelImage(fid),trash:fid=>trashModelImage(fid)});
+const MODEL_PROMPT={
+  top:'Photo of a young Korean woman, upper body shot cropped from just below the chin down to the hips, head and face completely out of frame, wearing a plain white fitted crew-neck t-shirt, arms relaxed at her sides, standing straight, plain light gray studio wall, soft natural light, realistic fashion e-commerce photo, no logos, no text.',
+  bottom:'Photo of a young Korean woman, lower body shot from the waist down to the ankles, upper body and head out of frame, wearing a plain white fitted t-shirt tucked into plain fitted neutral beige shorts, standing straight, bare feet or plain white sneakers, plain light gray studio wall, soft natural light, realistic fashion e-commerce photo, no logos, no text.',
+  dress:'Photo of a young Korean woman, shot from the shoulders down to below the knees, head and face completely out of frame, wearing a plain white fitted knee-length slip dress, arms relaxed at her sides, standing straight, plain light gray studio wall, soft natural light, realistic fashion e-commerce photo, no logos, no text.',
+};
+async function saveBaseModel(slot,image,name) {
+  const f=await connect(),local=migrateLibrary(await loadBaseModels(f.id)||{});
+  const {lib}=addModel(local,{slot,image,name});
+  await syncLibrary(lib,driveDeps(f.id));
+}
+(function baseModelUI(){
+  const slot=$('bmSlot'),out=$('bmOut'),msg=$('bmMsg');
+  const show=src=>{const g=fig(src,'후보'),b=el('button',{textContent:'이 모델을 기본 모델로 저장',onclick:async()=>{
+    b.disabled=true;msg.textContent='드라이브에 저장 중…';
+    try{await saveBaseModel(slot.value,await toJpeg(src),$('bmName').value);msg.className='st ok';msg.textContent=`저장했습니다 · '${SLOT_LABEL[slot.value]}' 기본 모델이 드라이브 모델보관함에 들어갔습니다. 아래 모델컷 비교는 이 모델(목록의 첫 번째)로 돌아갑니다.`;}
+    catch(e){msg.className='st no';msg.textContent='저장 실패: '+e.message;}b.disabled=false;}});g.append(b);out.append(g);};
+  $('bmMake').onclick=async()=>{
+    if(!confirm('나노바나나로 기본 모델 후보 3장을 만듭니다(유료). 진행할까요?'))return;
+    $('bmMake').disabled=true;out.textContent='';msg.className='st';
+    for(let i=1;i<=3;i++){
+      msg.textContent=`후보 ${i}/3 만드는 중…`;
+      try{const r=await fetch('/api/compare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({engine:'geminiText',prompt:MODEL_PROMPT[slot.value]})}),j=await r.json();
+        if(!r.ok)throw new Error(j.error||'생성 실패');show(j.image);}
+      catch(e){out.append(fig(null,`후보 ${i} 실패: ${e.message}`,'no'));}
+    }
+    msg.textContent='마음에 드는 후보를 고르세요. 얼굴이 보이거나 옷이 무늬가 있으면 다른 후보를 쓰세요.';$('bmMake').disabled=false;
+  };
+  $('bmFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){out.textContent='';show(await shrink(f));msg.textContent='내 사진으로 등록합니다. 얼굴이 나오지 않는 구도인지 확인하세요.';}};
+})();
