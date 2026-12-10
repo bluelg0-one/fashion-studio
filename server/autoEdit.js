@@ -9,6 +9,7 @@ import {compare} from './compare.js';
 export const MAX_ATTEMPTS=2;
 const MODEL='claude-opus-5-5';
 export const BASE_PROMPT="Remove the hanger and the background and place the garment on a plain white background. Fill in the small areas that the hanger covered by continuing the surrounding fabric knit and pattern. Keep the garment's exact shape, color, pattern, buttons, stitching and proportions unchanged. Do not add, remove or redraw any detail.";
+const Fix=z.object({fix:z.string()});
 const Verdict=z.object({pass:z.boolean(),summary:z.string(),fixes:z.array(z.string()),notes:z.array(z.string())});
 const fail=(message,status)=>Object.assign(new Error(message),{status});
 const dataParts=url=>{const m=/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(url||'');if(!m)throw fail('이미지 형식이 올바르지 않습니다.',400);return {type:'image',source:{type:'base64',media_type:m[1],data:m[2]}};};
@@ -36,11 +37,27 @@ export async function review(original,edited,env,client) {
   return response.parsed_output;
 }
 
+// 사장님의 한글 반려 사유를 이미지 편집 AI가 따를 영어 지시문으로 바꿉니다.
+export async function translateReason(reason,env,client) {
+  if(!env.ANTHROPIC_API_KEY&&!client)throw fail('ANTHROPIC_API_KEY가 서버에 없습니다.',503);
+  const anthropic=client||new Anthropic({apiKey:env.ANTHROPIC_API_KEY,timeout:60000,maxRetries:1});
+  const response=await anthropic.beta.messages.parse({
+    model:MODEL,max_tokens:1000,
+    output_config:{effort:'low',format:betaZodOutputFormat(Fix)},
+    betas:['server-side-fallback-2026-07-01'],fallbacks:'default',
+    messages:[{role:'user',content:`A clothing shop owner rejected an edited product photo. Convert the Korean reason below into one or two short, concrete English instructions for an image editor (what to fix, keeping the garment otherwise unchanged).\n\nReason: ${reason}`}],
+  });
+  if(!response.parsed_output)throw fail('반려 사유를 변환하지 못했습니다.',502);
+  return response.parsed_output.fix;
+}
+
+// body.reason(사장님이 반려한 사유)이 있으면 그 사유로 원본에서 딱 1번만 다시 편집합니다(자동 반복 없음).
 export async function autoEdit(body,env=process.env,deps={}) {
   const {request=fetch,client}=deps;
   dataParts(body.image);
-  const attempts=[];let fixes=[];
-  for(let n=1;n<=MAX_ATTEMPTS;n++) {
+  const reason=String(body.reason||'').trim().slice(0,500),limit=reason?1:MAX_ATTEMPTS;
+  const attempts=[];let fixes=reason?[await translateReason(reason,env,client)]:[];
+  for(let n=1;n<=limit;n++) {
     const prompt=fixes.length?`${BASE_PROMPT} The previous attempt had these problems, fix them: ${fixes.join(' ')}`:BASE_PROMPT;
     let image;
     try {

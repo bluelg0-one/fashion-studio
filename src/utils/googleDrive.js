@@ -236,6 +236,17 @@ export async function appendCostCsv(folderId,header,lines) {
   if(!f)meta.parents=[folderId];
   return uploadBlob(meta,blob,f?.id);
 }
+// ---- 검수 기록: 작업 폴더 / 두손_검수기록.jsonl (한 줄에 승인·반려·보류 1건) ----
+export const REVIEW_LOG_NAME='두손_검수기록.jsonl';
+export async function appendReviewLog(folderId,record) {
+  const query=`'${esc(folderId)}' in parents and appProperties has { key='fashionStudio' and value='reviewlog' } and trashed=false`;
+  const f=((await (await call(`${API}/files?q=${q(query)}&fields=${q('files(id)')}&spaces=drive`)).json()).files||[])[0];
+  let text=f?await (await call(`${API}/files/${q(f.id)}?alt=media`)).text():'';
+  if(text&&!text.endsWith('\n'))text+='\n';
+  const meta={name:REVIEW_LOG_NAME,mimeType:'text/plain',appProperties:{fashionStudio:'reviewlog'}};
+  if(!f)meta.parents=[folderId];
+  return uploadBlob(meta,new Blob([text+JSON.stringify(record)+'\n'],{type:'text/plain'}),f?.id);
+}
 // 흰 배경 JPG, 2MB 이하(품질부터 낮추고, 그래도 크면 크기를 줄임)
 export async function finalJpg(src,maxBytes=2*1024*1024) {
   const bmp=await createImageBitmap(await (await fetch(src)).blob());

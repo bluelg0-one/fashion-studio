@@ -21,3 +21,7 @@ test('autoEdit: after the single re-edit it hands over to the owner; a provider 
  assert.equal(e.status,'needs_owner');assert.equal(e.attempts.length,1);assert.ok(e.attempts[0].error);
  await assert.rejects(autoEdit({image:'http://x'},env,{}),{status:400});
 });
+test('autoEdit: an owner rejection reason is translated and used for exactly one re-edit',async()=>{
+ const prompts=[],r=await autoEdit({image:img,reason:'소매가 너무 짧아졌어요'},env,{request:gem(prompts),client:judge([{fix:'Keep the sleeves long.'},{pass:false,summary:'x',fixes:['f'],notes:[]}])});
+ assert.equal(r.attempts.length,1);assert.match(prompts[0],/Keep the sleeves long\./);
+});
