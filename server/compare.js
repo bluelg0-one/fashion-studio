@@ -1,6 +1,5 @@
 // 엔진 비교 테스트(유료 호출). 같은 사진·같은 지시문을 엔진별로 돌려 결과만 돌려줍니다. 키는 서버 환경변수만 읽습니다.
 // 각 엔진의 요청·응답 형식은 기억에 따른 것이라 공식 문서로 확인하지 못했습니다(실제 호출로 첫 확인 필요).
-import {createHash, timingSafeEqual} from 'node:crypto';
 
 const fail=(message,status)=>Object.assign(new Error(message),{status});
 const dataParts=url=>{const m=/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(url||'');if(!m)throw fail('이미지 형식이 올바르지 않습니다.',400);return {mime:m[1],data:m[2]};};
@@ -25,10 +24,7 @@ export const ENGINES={
   qwen:fal('fal-ai/qwen-image-edit'),
 };
 
-export async function compare(body,env=process.env,request=fetch,delay=ms=>new Promise(r=>setTimeout(r,ms))) {
-  if(!env.INSTAGRAM_POST_PASSWORD)throw fail('서버에 비밀번호(INSTAGRAM_POST_PASSWORD)가 없어 쓸 수 없습니다.',503);
-  const h=v=>createHash('sha256').update(String(v??'')).digest();
-  if(!timingSafeEqual(h(body.password),h(env.INSTAGRAM_POST_PASSWORD))){await delay(800);throw fail('비밀번호가 맞지 않습니다.',401);}
+export async function compare(body,env=process.env,request=fetch) {
   const run=ENGINES[body.engine];
   if(!run)throw fail('알 수 없는 엔진입니다.',400);
   const prompt=String(body.prompt||'').slice(0,2000);

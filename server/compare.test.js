@@ -1,15 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compare} from './compare.js';
-const img='data:image/png;base64,AAAA',env={INSTAGRAM_POST_PASSWORD:'pw',GEMINI_API_KEY:'g',FAL_KEY:'f'};
+const img='data:image/png;base64,AAAA',env={GEMINI_API_KEY:'g',FAL_KEY:'f'};
 const res=(j,ok=true)=>({ok,status:ok?200:500,json:async()=>j});
-const body=o=>({password:'pw',image:img,prompt:'p',...o});
-test('compare: wrong or missing password is rejected before any paid call',async()=>{
- let called=false;const req=async()=>{called=true;return res({});};
- await assert.rejects(compare(body({password:'x',engine:'flux'}),env,req,async()=>{}),{status:401});
- await assert.rejects(compare(body({engine:'flux'}),{FAL_KEY:'f'},req),{status:503});
- assert.equal(called,false);
-});
+const body=o=>({image:img,prompt:'p',...o});
 test('compare: parses gemini and fal responses',async()=>{
  const g=await compare(body({engine:'gemini'}),env,async()=>res({candidates:[{content:{parts:[{inlineData:{mimeType:'image/png',data:'QQ=='}}]}}]}));
  assert.equal(g.image,'data:image/png;base64,QQ==');
