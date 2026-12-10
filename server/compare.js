@@ -32,10 +32,10 @@ export const ENGINES={
     if(!r.ok||!d)throw fail(`Gemini 호출 실패(${r.status}) · 모델 ${model}${j.error?.message?' · '+String(j.error.message).slice(0,200):''}`,502);
     return `data:${d.mimeType||d.mime_type||'image/png'};base64,${d.data}`;
   },
-  geminiTryon:async({image,image2,model:pick},env,request)=>{
+  geminiTryon:async({image,image2,prompt,model:pick},env,request)=>{
     if(!env.GEMINI_API_KEY)throw fail('GEMINI_API_KEY가 서버에 없습니다.',503);
     const a=dataParts(image),b=dataParts(image2),model=pick||env.GEMINI_IMAGE_MODEL||'gemini-nano-banana-3';
-    const r=await request(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'x-goog-api-key':env.GEMINI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:TRYON_PROMPT},{inline_data:{mime_type:a.mime,data:a.data}},{inline_data:{mime_type:b.mime,data:b.data}}]}]}),signal:AbortSignal.timeout(240000)});
+    const r=await request(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'x-goog-api-key':env.GEMINI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt&&prompt!=='try-on'?`${TRYON_PROMPT} ${prompt}`:TRYON_PROMPT},{inline_data:{mime_type:a.mime,data:a.data}},{inline_data:{mime_type:b.mime,data:b.data}}]}]}),signal:AbortSignal.timeout(240000)});
     const j=await r.json().catch(()=>({}));
     const p=j.candidates?.[0]?.content?.parts?.find(x=>(x.inlineData||x.inline_data)?.data),d=p&&(p.inlineData||p.inline_data);
     if(!r.ok||!d)throw fail(`Gemini 호출 실패(${r.status}) · 모델 ${model}${j.error?.message?' · '+String(j.error.message).slice(0,200):''}`,502);
