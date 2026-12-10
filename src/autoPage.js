@@ -2,6 +2,9 @@
 import {signIn,hasToken,savedFolder,rememberFolder,checkFolder,listFolders,createFolder,uploadFinalPhotos,appendReviewLog,loadBaseModels,saveBaseModels,modelFolder,uploadModelImage,downloadModelImage,trashModelImage} from './utils/googleDrive.js';
 import {migrateLibrary,modelsFor,addModel,syncLibrary} from './utils/modelLibrary.js';
 import {tryonInputs} from './utils/modelCut.js';
+import {GARMENTS,sizeFields,newSizeRow,documentBlocks} from './utils/studioDocument.js';
+import {renderDocument} from './utils/studioImages.js';
+import {uploadProductFile} from './utils/googleDrive.js';
 
 const $=id=>document.getElementById(id);
 let clientId=null,folder=null;
@@ -128,6 +131,39 @@ function card(file,original) {
     }catch(e){cutMsg.className='st no';cutMsg.textContent='저장 실패: '+e.message;}
   }});
   box.append(el('div',{className:'act'},slot,...picks.map(x=>x.node)),el('div',{className:'act'},make3,makeCuts,saveCuts),cutMsg,cutsRow);
+  // 상세페이지: 승인한 1단계 사진 + 모델컷 + 문구 + 사이즈표(사장님 입력) → 한 장의 PNG
+  const T={name:el('input',{placeholder:'상품명',size:30}),intro:el('input',{placeholder:'소개 한 줄',size:50}),desc:el('textarea',{placeholder:'상품 설명',rows:3,style:'width:100%'}),
+    material:el('input',{placeholder:'소재 (라벨 확인값)',size:30}),care:el('input',{placeholder:'세탁 (예: 손세탁)',size:30}),fit:el('input',{placeholder:'핏 (예: 여유 있는 기본 핏)',size:30})};
+  const garment=el('select',{},...GARMENTS.map(g=>el('option',{value:g.id,textContent:g.label})));
+  let rows=[newSizeRow()];const sizeBox=el('div',{});
+  const drawSize=()=>{sizeBox.textContent='';const f=sizeFields(garment.value),t=el('table',{border:1,cellPadding:3});
+    t.append(el('tr',{},...f.map(([,l])=>el('th',{textContent:l})),el('th',{textContent:''})));
+    rows.forEach((r,i)=>t.append(el('tr',{},...f.map(([k])=>el('td',{},el('input',{size:8,value:r[k]||'',oninput:e=>{r[k]=e.target.value;}}))),el('td',{},el('button',{textContent:'삭제',disabled:rows.length===1,onclick:()=>{rows.splice(i,1);drawSize();}})))));
+    sizeBox.append(t,el('button',{textContent:'사이즈 행 추가',disabled:rows.length>=12,onclick:()=>{rows.push(newSizeRow());drawSize();}}));};
+  garment.onchange=drawSize;drawSize();
+  const pageMsg=el('div',{className:'st'}),pagePrev=el('div',{}),pageBlob={b:null};
+  const copyBtn=el('button',{textContent:'문구 자동 작성 (Claude, 유료)',onclick:async()=>{
+    if(!state.image)return pageMsg.textContent='먼저 1단계 결과가 필요합니다.';
+    copyBtn.disabled=true;pageMsg.className='st';pageMsg.textContent='사진에서 보이는 내용으로 문구를 쓰는 중…';
+    try{const c=await call({action:'copy',image:state.image,name:T.name.value});T.name.value=T.name.value||c.headline;T.intro.value=c.intro;T.desc.value=c.description;pageMsg.textContent='초안입니다. 소재·치수 같은 사진으로 알 수 없는 내용은 쓰지 않았으니, 확인하고 고쳐 주세요.';}
+    catch(e){pageMsg.className='st no';pageMsg.textContent=e.message;}copyBtn.disabled=false;}});
+  const makePage=el('button',{textContent:'상세페이지 미리보기 만들기',onclick:async()=>{
+    if(!state.image)return pageMsg.textContent='먼저 1단계 결과가 필요합니다.';
+    makePage.disabled=true;pageMsg.className='st';pageMsg.textContent='상세페이지를 그리는 중…';
+    try{
+      const texts={brand:'DOOSON',headline:T.name.value,intro:T.intro.value,tagline:'',material:T.material.value,care:T.care.value,fitNote:T.fit.value,sizeTitle:'Size',sizeNote:'단위: cm · 단면 기준\n측정 위치와 방법에 따라 실측값에 차이가 있을 수 있습니다.',detailTitle:'Detail',colorTitle:'Color choice',infoTitle:'Info',description:T.desc.value};
+      const blocks=documentBlocks({slots:{hero:{enabled:true,image:state.image,label:'정면'}},texts,garment:garment.value,rows,v2:true,layout:'dooson',modelCuts:chosen.map(c=>({src:c.image})),name:product.name});
+      if(T.desc.value.trim()){const i=blocks.findIndex(b=>b.role==='hero');blocks.splice(i<0?1:i+1,0,{kind:'text',value:T.desc.value,size:26,role:'body'});}
+      pageBlob.b=await renderDocument(blocks);
+      pagePrev.textContent='';pagePrev.append(el('img',{src:URL.createObjectURL(pageBlob.b),style:'max-width:430px;border:1px solid #ccc'}));
+      pageMsg.textContent='미리보기입니다. 사이즈표 숫자는 사장님이 직접 입력한 값만 들어갑니다(빈칸은 —).';savePage.style.display='inline';
+    }catch(e){pageMsg.className='st no';pageMsg.textContent='만들기 실패: '+e.message;}makePage.disabled=false;}});
+  const savePage=el('button',{textContent:'상세페이지 드라이브에 저장',style:'display:none',onclick:async()=>{
+    try{const f=await connect();pageMsg.textContent='드라이브에 저장 중…';
+      await uploadProductFile(f.id,product,{kind:'detailpage',name:`${product.name} 상세페이지.png`,blob:pageBlob.b});
+      await log({file:file.name,decision:'detailpage_saved'});pageMsg.className='st ok';pageMsg.textContent=`저장했습니다 · 드라이브 '${f.name}' 폴더`;}
+    catch(e){pageMsg.className='st no';pageMsg.textContent='저장 실패: '+e.message;}}});
+  box.append(el('h3',{textContent:'상세페이지'}),el('div',{className:'act'},'옷 종류 ',garment,' ',T.name,' ',T.intro),el('div',{},T.desc),el('div',{className:'act'},T.material,' ',T.care,' ',T.fit),el('div',{},'사이즈표(직접 입력):',sizeBox),el('div',{className:'act'},copyBtn,makePage,savePage),pageMsg,pagePrev);
   actions.append(approve,reject,hold,reason,redo);
   return {box,run:async()=>{set('편집·검수 중… (1~2분)');try{showAttempts(await call({image:original}));}catch(e){set('실패: '+e.message,'no');}}};
 }
