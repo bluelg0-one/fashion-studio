@@ -115,6 +115,8 @@ export function documentBlocks({slots,fitEnabled,texts,garment,rows,v2=HANGER_V2
     text(texts.brand||'DOOSON',30,'brand');
     text(texts.headline||name,44,'headline');text(texts.intro,32,'intro');
     picture(slots.hero,'hero');text(texts.tagline,28,'tagline');
+    const pt=POINT_FIELDS.filter(([k])=>String(point?.[k]||'').trim()).map(([k,l])=>[l,String(point[k]).trim()]);
+    if(pt.length){text('Point',30,'section',{section:'point'});blocks.push({kind:'table',role:'info',headers:['항목','내용'],rows:pt});}
     picture(slots.back,'photo');
     const swatches=(colors||[]).filter(c=>c?.src);
     if(swatches.length>=2){text(texts.colorTitle||'Color choice',30,'section',{section:'colors'});blocks.push({kind:'colors',role:'colors',items:swatches.map(c=>({src:c.src,name:String(c.name||''),current:Boolean(c.current)}))});}
@@ -126,6 +128,7 @@ export function documentBlocks({slots,fitEnabled,texts,garment,rows,v2=HANGER_V2
     text('※ 모니터·조명에 따라 실제 색상과 다르게 보일 수 있습니다.',24,'note',{colorNote:true});
     const before=blocks.length;modelBlocks(30);
     if(blocks.length>before)text('※ 모델 컷은 AI로 만든 이미지이며, 실제 상품과 같은 옷입니다. 색·핏은 상품 사진을 기준으로 확인해 주세요.',24,'note',{ai:true});
+    if(String(seller?.guide||'').trim()){text('배송·교환 안내',30,'section',{section:'shipping'});text(seller.guide,28,'intro');}
     return blocks;
   }
   picture(slots.hero,'hero');

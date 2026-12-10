@@ -108,3 +108,12 @@ test('015 두손 베이직: COLOR CHOICE only with 2+ colours, empty intro/tagli
  assert.equal(themeUnits([{kind:'text',value:'DOOSON',role:'brand'}],THEMES.soft).length,0,'브랜드 표기는 두손 베이직에서만');
  assert.deepEqual([1,2,3,4,5,6,7].map(n=>colorColumns(n)),[1,2,3,2,3,3,3]);
 });
+test('두손 베이직: POINT and 배송·교환 blocks appear only when filled',()=>{
+ const base={v2:true,layout:'dooson',slots:v2Slots(),texts:v2Texts,garment:'long-top',rows:[newSizeRow()]};
+ const none=documentBlocks(base).map(b=>b.value).join('|');
+ assert.ok(!/Point|배송·교환/.test(none));
+ const on=documentBlocks({...base,point:{thickness:'도톰',sheer:''},seller:{guide:'7일 이내 교환'}});
+ const v=on.map(b=>b.value);
+ assert.ok(v.includes('Point')&&v.includes('배송·교환 안내')&&v.includes('7일 이내 교환'));
+ assert.deepEqual(on.find(b=>b.kind==='table'&&b.rows[0][0]==='두께감').rows,[['두께감','도톰']]);
+});
