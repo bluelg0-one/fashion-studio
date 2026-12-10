@@ -29,6 +29,12 @@ async function cropCut(src,composition) {
   const c=document.createElement('canvas');c.width=im.width;c.height=im.height-top;c.getContext('2d').drawImage(im,0,top,im.width,c.height,0,0,im.width,c.height);
   return {src:c.toDataURL('image/jpeg',.93),note:`위 ${Math.round(top/im.height*100)}%를 잘라 냄`};
 }
+const small=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1024/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.85));};i.onerror=no;i.src=src;});
+// 모델컷 자동 검수(Claude): 옷이 바뀌었는지 등 큰 결함이면 저장 대상에서 기본 제외합니다.
+async function checkCut(garment,cut) {
+  const r=await fetch('/api/autoedit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cutreview',garment:await small(garment),image:await small(cut)})}),j=await r.json();
+  if(!r.ok)throw new Error(j.error||'검수 실패');return j;
+}
 async function igApi(action,body) {
   const r=await fetch(`/api/instagram?action=${action}`,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
   let j;try{j=await r.json();}catch{throw new Error(`서버 응답을 읽을 수 없습니다 (${r.status}).`);}
@@ -133,9 +139,13 @@ function card(file,original) {
           const raw=await runEngine(x.id,person,garment,slot.value,x.pose);
           let src=raw,cropNote='';
           try{const cr=await cropCut(raw,slot.value);src=cr.src;cropNote=' · '+cr.note;}catch(e){cropNote=' · 얼굴 자르기 실패(원본 그대로): '+e.message;}
-          const keep=el('input',{type:'checkbox',checked:true,onchange:()=>{keep.checked?chosen.push(entry):chosen.splice(chosen.indexOf(entry),1);}}),entry={image:src,label:x.label};
-          chosen.push(entry);
-          const fg=fig(src,x.label+cropNote);fg.append(el('label',{},keep,' 저장에 포함'));cutsRow.append(fg);
+          let v=null;try{v=await checkCut(garment,src);}catch(e){v={error:e.message};}
+          const bad=v.pass===false,keep=el('input',{type:'checkbox',checked:!bad,onchange:()=>{keep.checked?chosen.push(entry):chosen.splice(chosen.indexOf(entry),1);}}),entry={image:src,label:x.label,review:v};
+          if(!bad)chosen.push(entry);
+          const fg=fig(src,x.label+cropNote);fg.append(el('label',{},keep,' 저장에 포함'));
+          fg.append(el('div',{className:'st '+(v.error?'':bad?'no':'ok'),textContent:v.error?'자동 검수 실패(직접 확인해 주세요): '+v.error:(bad?'큰 결함 · 저장에서 제외됨 — ':'검수 통과 — ')+v.summary}));
+          if(v.notes?.length)fg.append(el('div',{className:'st',textContent:'메모: '+v.notes.join(' / ')}));
+          cutsRow.append(fg);
         }catch(e){cutsRow.append(fig(null,`${x.label} 실패: ${e.message}`,'no'));}
       }
       cutMsg.textContent='결과를 확인하고, 저장할 것만 체크한 뒤 저장을 누르세요. 얼굴은 만들어진 뒤 앱이 턱 아래로 잘라 냅니다(자른 위치가 어색하면 알려 주세요).';

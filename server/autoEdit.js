@@ -26,6 +26,31 @@ Otherwise pass=true. Neck labels and wrinkles may be ignored.
 notes: also mention a faint shadow, slight off-center placement, or low sharpness. List EVERY smaller difference you can see (texture smoothed, color slightly shifted, edge halo or blur, stitch pattern altered, hanger-covered area filled unnaturally). Short Korean phrases. Be strict here: an empty list only if you truly see nothing.
 summary: one Korean sentence for the shop owner. fixes: only if pass=false, short English instructions an image editor can follow to correct exactly the major defects (empty when passing).`;
 
+const CUT_REVIEW=`You are a strict QA reviewer for an online clothing shop. Image 1 is the real GARMENT photo (the product). Image 2 is an AI-generated MODEL CUT meant to show a model wearing that exact garment. Face may be cropped out, that is intended.
+pass=false ONLY for a MAJOR defect:
+- color, pattern, print direction or fabric look differs from the garment
+- buttons, zippers, drawstrings, pockets, collar, hem or sleeve length added, missing, moved or redrawn
+- logo or text broken or invented
+- garment shape or fit clearly differs (length, neckline, silhouette)
+- distorted hands, fingers, limbs or body proportions; garment blended into the body or background
+- hides or invents a flaw (stain, tear) compared with the garment photo
+Otherwise pass=true. Wrinkles and neck labels may be ignored.
+notes: every smaller difference, short Korean phrases. summary: one Korean sentence for the shop owner. fixes: leave empty.`;
+export async function reviewCut(garment,cut,env,client) {
+  if(!env.ANTHROPIC_API_KEY&&!client)throw fail('ANTHROPIC_API_KEY가 서버에 없습니다.',503);
+  const anthropic=client||new Anthropic({apiKey:env.ANTHROPIC_API_KEY,timeout:120000,maxRetries:1});
+  const response=await anthropic.beta.messages.parse({
+    model:MODEL,max_tokens:4000,
+    output_config:{effort:'medium',format:betaZodOutputFormat(Verdict)},
+    betas:['server-side-fallback-2026-07-01'],fallbacks:'default',
+    messages:[{role:'user',content:[dataParts(garment),dataParts(cut),{type:'text',text:CUT_REVIEW}]}],
+  });
+  if(!response.parsed_output)throw fail('모델컷 검수 결과를 읽지 못했습니다.',502);
+  const {pass,summary,notes}=response.parsed_output;
+  return {pass,summary,notes};
+}
+export const cutReview=body=>reviewCut(body.garment,body.image,process.env);
+
 export async function review(original,edited,env,client) {
   if(!env.ANTHROPIC_API_KEY&&!client)throw fail('ANTHROPIC_API_KEY가 서버에 없습니다.',503);
   const anthropic=client||new Anthropic({apiKey:env.ANTHROPIC_API_KEY,timeout:120000,maxRetries:1});

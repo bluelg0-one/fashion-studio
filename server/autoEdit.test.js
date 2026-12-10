@@ -32,3 +32,9 @@ test('autoEdit: past rejection lessons go into the first prompt, and a reason re
  const r=await autoEdit({image:img,reason:'단추'},env,{request:gem([]),client:judge([{fix:'Keep buttons.'},{pass:false,summary:'x',fixes:['f'],notes:[]}])});
  assert.equal(r.fix,'Keep buttons.');
 });
+import {reviewCut} from './autoEdit.js';
+test('reviewCut: returns the verdict without fixes and rejects bad images',async()=>{
+ const r=await reviewCut(img,img,env,judge([{pass:false,summary:'주머니 사라짐',fixes:['x'],notes:['색 조금 다름']}]));
+ assert.deepEqual(r,{pass:false,summary:'주머니 사라짐',notes:['색 조금 다름']});
+ await assert.rejects(reviewCut('http://x',img,env,judge([])),{status:400});
+});
