@@ -5,21 +5,23 @@ import {z} from 'zod';
 import {betaZodOutputFormat} from '@anthropic-ai/sdk/helpers/beta/zod';
 import {compare} from './compare.js';
 
-export const MAX_ATTEMPTS=3;
+// 결과가 3회 모두 거의 같았던 실제 시험(사장님 확인)에 따라 재편집은 큰 결함일 때 1번만 합니다.
+export const MAX_ATTEMPTS=2;
 const MODEL='claude-opus-5-5';
 export const BASE_PROMPT="Remove the hanger and the background and place the garment on a plain white background. Fill in the small areas that the hanger covered by continuing the surrounding fabric knit and pattern. Keep the garment's exact shape, color, pattern, buttons, stitching and proportions unchanged. Do not add, remove or redraw any detail.";
-const Verdict=z.object({pass:z.boolean(),summary:z.string(),fixes:z.array(z.string())});
+const Verdict=z.object({pass:z.boolean(),summary:z.string(),fixes:z.array(z.string()),notes:z.array(z.string())});
 const fail=(message,status)=>Object.assign(new Error(message),{status});
 const dataParts=url=>{const m=/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(url||'');if(!m)throw fail('이미지 형식이 올바르지 않습니다.',400);return {type:'image',source:{type:'base64',media_type:m[1],data:m[2]}};};
 const REVIEW=`You are a strict QA reviewer for a clothing shop. Image 1 is the ORIGINAL photo (garment on a hanger against a wall). Image 2 is the EDITED result (hanger and background removed, white background).
-Judge image 2 against image 1. FAIL if any of these is true:
-- the garment's shape, silhouette, sleeve length or proportions differ from the original
-- color, knit/weave texture or pattern visibly changed
-- buttons, drawstrings, pockets, collars, hoods or seams were added, removed, duplicated or redrawn (neck labels may be ignored)
-- any part of the hanger or wall remains, or the background is not clean plain white
-- there are holes, see-through gaps or missing patches inside the garment, or hanger-covered areas are filled unnaturally
-Wrinkles may stay; do not fail for wrinkles. Pass only when none applies.
-summary: one Korean sentence for the shop owner. fixes: if failing, short English instructions an image editor can follow to correct exactly those problems (empty list when passing).`;
+Compare image 2 with image 1 carefully, zooming mentally into sleeves, hem, collar, drawstrings and buttons.
+pass=false ONLY for a MAJOR defect, one that is worth a costly re-edit:
+- parts of the hanger or wall remain, or the background is not clean plain white
+- holes, see-through gaps or missing patches inside the garment
+- buttons, drawstrings, pockets, collars or hoods added, removed, duplicated or redrawn
+- the silhouette, sleeve length or proportions clearly changed
+Otherwise pass=true. Neck labels and wrinkles may be ignored.
+notes: list EVERY smaller difference you can see (texture smoothed, color slightly shifted, edge halo or blur, stitch pattern altered, hanger-covered area filled unnaturally). Short Korean phrases. Be strict here: an empty list only if you truly see nothing.
+summary: one Korean sentence for the shop owner. fixes: only if pass=false, short English instructions an image editor can follow to correct exactly the major defects (empty when passing).`;
 
 export async function review(original,edited,env,client) {
   if(!env.ANTHROPIC_API_KEY&&!client)throw fail('ANTHROPIC_API_KEY가 서버에 없습니다.',503);
@@ -45,7 +47,7 @@ export async function autoEdit(body,env=process.env,deps={}) {
       image=(await compare({engine:'gemini',image:body.image,prompt,model:body.model},env,request)).image;
       if(!image.startsWith('data:'))throw fail('편집 결과 형식이 올바르지 않습니다.',502);
       const v=await review(body.image,image,env,client);
-      attempts.push({n,image,pass:v.pass,summary:v.summary,fixes:v.fixes});
+      attempts.push({n,image,pass:v.pass,summary:v.summary,fixes:v.fixes,notes:v.notes});
       if(v.pass)return {status:'passed',attempts};
       fixes=v.fixes;
     } catch(e) {
