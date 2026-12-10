@@ -31,3 +31,8 @@ test('compare: geminiText needs no input photo',async()=>{
  const r=await compare({engine:'geminiText',prompt:'a model'},env,async(u,o)=>{assert.equal(JSON.parse(o.body).contents[0].parts.length,1);return res({candidates:[{content:{parts:[{inlineData:{mimeType:'image/png',data:'QQ=='}}]}}]});});
  assert.ok(r.image.startsWith('data:image/png'));
 });
+test('compare: a temporary 503 from Gemini is retried and then succeeds',async()=>{
+ let calls=0;
+ const r=await compare(body({engine:'gemini'}),env,async()=>(++calls===1?{ok:false,status:503,json:async()=>({error:{message:'high demand'}})}:res({candidates:[{content:{parts:[{inlineData:{mimeType:'image/png',data:'QQ=='}}]}}]})));
+ assert.equal(calls,2);assert.equal(r.image,'data:image/png;base64,QQ==');
+});
