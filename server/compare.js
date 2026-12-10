@@ -11,7 +11,7 @@ const fal=path=>async({image,prompt},env,request)=>{
   return j.images[0].url;
 };
 // 사람 사진(image) + 옷 사진(image2)을 받아 입혀 주는 나노바나나 방식(모델컷 비교용)
-const TRYON_PROMPT="Dress the person in image 1 with the garment shown in image 2. Keep the person's body, pose, skin and the background of image 1 exactly as they are, with no face visible (frame from the chin down). The garment must keep its exact color, knit texture, pattern, buttons, drawstrings and proportions from image 2. Do not add or remove any detail.";
+const TRYON_PROMPT="Dress the person in image 1 with the garment shown in image 2. Keep the person's face, hair, body, skin and the background of image 1 exactly as they are. The garment must keep its exact color, knit texture, pattern, buttons, drawstrings, pockets and proportions from image 2. Do not add or remove any detail.";
 export const ENGINES={
   gemini:async({image,prompt,model:pick},env,request)=>{
     if(!env.GEMINI_API_KEY)throw fail('GEMINI_API_KEY가 서버에 없습니다.',503);

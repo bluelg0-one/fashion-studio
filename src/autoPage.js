@@ -15,6 +15,16 @@ const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(t
 const fig=(src,cap,cls)=>{const f=el('figure');if(src)f.append(el('img',{src}));f.append(el('figcaption',{textContent:cap,className:cls||''}));return f;};
 const toJpeg=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0);ok(c.toDataURL('image/jpeg',.92));};i.onerror=no;i.src=src;});
 const SLOT_LABEL={top:'상의(상반신)',bottom:'하의(하반신)',dress:'원피스'};
+// 얼굴이 나온 모델컷에서 턱 끝(상의·원피스) 또는 허리선(하의) 위쪽을 앱이 잘라 냅니다. AI가 얼굴을 지우면 마네킹처럼 보여 어색하므로, 얼굴은 그대로 만들고 구도에서만 뺍니다.
+async function cropCut(src,composition) {
+  const r=await fetch('/api/autoedit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'crop',image:await toJpeg(src),composition})}),j=await r.json();
+  if(!r.ok)throw new Error(j.error||'자를 위치를 찾지 못했습니다.');
+  if(composition!=='bottom'&&!j.faceVisible)return {src,note:'얼굴이 보이지 않아 그대로 씁니다'};
+  const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src;});
+  const top=Math.min(Math.round(im.height*(j.y/1000+(composition==='bottom'?-0.01:0.015))),Math.round(im.height*0.6));
+  const c=document.createElement('canvas');c.width=im.width;c.height=im.height-top;c.getContext('2d').drawImage(im,0,top,im.width,c.height,0,0,im.width,c.height);
+  return {src:c.toDataURL('image/jpeg',.93),note:`위 ${Math.round(top/im.height*100)}%를 잘라 냄`};
+}
 const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36);};
 
 async function connect() {
@@ -96,26 +106,28 @@ function card(file,original) {
     }
     throw new Error('FASHN 결과가 시간 안에 나오지 않았습니다.');
   }
-  const POSES=[['정면','Pose: standing straight, front view, arms relaxed at the sides.'],['살짝 옆모습','Pose: body turned slightly to the side (three-quarter view), one hand lightly holding the hem or in a pocket, still no face visible.'],['편한 자세','Pose: relaxed stance with a slight hip shift and arms bent, hands near the waist, front view from a slightly different angle, still no face visible.']];
+  const POSES=[['정면','Pose: standing straight, front view, arms relaxed at the sides.'],['살짝 옆모습','Pose: body turned slightly to the side (three-quarter view), one hand lightly holding the hem or in a pocket.'],['편한 자세','Pose: relaxed stance with a slight hip shift and arms bent, hands near the waist, front view from a slightly different angle.']];
   async function go(use,question) {
     if(!state.image||!use.length)return cutMsg.textContent='1단계 결과와 엔진을 확인하세요.';
     if(!confirm(question))return;
     makeCuts.disabled=true;make3.disabled=true;cutMsg.className='st';cutMsg.textContent='기본 모델 사진을 불러오는 중…';
     try{
-      const f=await connect(),lib=migrateLibrary(await loadBaseModels(f.id)||{}),m=modelsFor(lib,slot.value)[0];
+      const f=await connect(),lib=migrateLibrary(await loadBaseModels(f.id)||{}),m=modelsFor(lib,slot.value).at(-1);
       if(!m)throw new Error(`드라이브에 '${SLOT_LABEL[slot.value]}' 기본 모델 사진이 없습니다. 기존 앱(/)의 '모델컷' 탭에서 모델을 먼저 등록해 주세요.`);
       const person=await toJpeg(m.image||await downloadModelImage(m.fileId)),garment=await toJpeg(state.image);
       chosen.length=0;cutsRow.textContent='';saveCuts.style.display='none';cutsRow.append(fig(person,`기준 모델 · ${m.name||''} (모든 엔진 동일)`),fig(garment,'입힐 옷'));
       for(const x of use){
         cutMsg.textContent=`${x.label} 처리 중…`;
         try{
-          const src=await runEngine(x.id,person,garment,slot.value,x.pose);
+          const raw=await runEngine(x.id,person,garment,slot.value,x.pose);
+          let src=raw,cropNote='';
+          try{const cr=await cropCut(raw,slot.value);src=cr.src;cropNote=' · '+cr.note;}catch(e){cropNote=' · 얼굴 자르기 실패(원본 그대로): '+e.message;}
           const keep=el('input',{type:'checkbox',checked:true,onchange:()=>{keep.checked?chosen.push(entry):chosen.splice(chosen.indexOf(entry),1);}}),entry={image:src,label:x.label};
           chosen.push(entry);
-          const fg=fig(src,x.label);fg.append(el('label',{},keep,' 저장에 포함'));cutsRow.append(fg);
+          const fg=fig(src,x.label+cropNote);fg.append(el('label',{},keep,' 저장에 포함'));cutsRow.append(fg);
         }catch(e){cutsRow.append(fig(null,`${x.label} 실패: ${e.message}`,'no'));}
       }
-      cutMsg.textContent='엔진별 결과를 비교하고, 저장할 것만 체크한 뒤 저장을 누르세요. 얼굴이 보이면 기본 모델 사진을 확인해 주세요.';
+      cutMsg.textContent='결과를 확인하고, 저장할 것만 체크한 뒤 저장을 누르세요. 얼굴은 만들어진 뒤 앱이 턱 아래로 잘라 냅니다(자른 위치가 어색하면 알려 주세요).';
       saveCuts.style.display='inline';
     }catch(e){cutMsg.className='st no';cutMsg.textContent=e.message;}
     makeCuts.disabled=false;make3.disabled=false;
@@ -183,9 +195,9 @@ $('go').onclick=async()=>{
 // ---- 기본 모델 만들기: 모든 엔진이 같은 사람 사진으로 비교되도록 '기준 모델'을 먼저 정해 드라이브 모델보관함에 저장합니다 ----
 const driveDeps=id=>({loadIndex:()=>loadBaseModels(id),saveIndex:v=>saveBaseModels(id,v),folder:()=>modelFolder(id),upload:(f,m)=>uploadModelImage(f,m),download:fid=>downloadModelImage(fid),trash:fid=>trashModelImage(fid)});
 const MODEL_PROMPT={
-  top:'Photo of a young Korean woman, upper body shot cropped from just below the chin down to the hips, head and face completely out of frame, wearing a plain white fitted crew-neck t-shirt, arms relaxed at her sides, standing straight, plain light gray studio wall, soft natural light, realistic fashion e-commerce photo, no logos, no text.',
-  bottom:'Photo of a young Korean woman, lower body shot from the waist down to the ankles, upper body and head out of frame, wearing a plain white fitted t-shirt tucked into plain fitted neutral beige shorts, standing straight, bare feet or plain white sneakers, plain light gray studio wall, soft natural light, realistic fashion e-commerce photo, no logos, no text.',
-  dress:'Photo of a young Korean woman, shot from the shoulders down to below the knees, head and face completely out of frame, wearing a plain white fitted knee-length slip dress, arms relaxed at her sides, standing straight, plain light gray studio wall, soft natural light, realistic fashion e-commerce photo, no logos, no text.',
+  top:'Photo of a young Korean woman with a natural, friendly face, upper body shot from the top of her head down to the hips, looking at the camera, wearing a plain white fitted crew-neck t-shirt, arms relaxed at her sides, standing straight, plain light gray studio wall, soft natural light, realistic fashion e-commerce photo, no logos, no text.',
+  bottom:'Full-body photo of a young Korean woman with a natural, friendly face, from head to feet, looking at the camera, wearing a plain white fitted t-shirt tucked into plain fitted neutral beige shorts, standing straight, plain white sneakers, plain light gray studio wall, soft natural light, realistic fashion e-commerce photo, no logos, no text.',
+  dress:'Photo of a young Korean woman with a natural, friendly face, from the top of her head down to below the knees, looking at the camera, wearing a plain white fitted knee-length slip dress, arms relaxed at her sides, standing straight, plain light gray studio wall, soft natural light, realistic fashion e-commerce photo, no logos, no text.',
 };
 async function saveBaseModel(slot,image,name) {
   const f=await connect(),local=migrateLibrary(await loadBaseModels(f.id)||{});
@@ -196,7 +208,7 @@ async function saveBaseModel(slot,image,name) {
   const slot=$('bmSlot'),out=$('bmOut'),msg=$('bmMsg');
   const show=src=>{const g=fig(src,'후보'),b=el('button',{textContent:'이 모델을 기본 모델로 저장',onclick:async()=>{
     b.disabled=true;msg.textContent='드라이브에 저장 중…';
-    try{await saveBaseModel(slot.value,await toJpeg(src),$('bmName').value);msg.className='st ok';msg.textContent=`저장했습니다 · '${SLOT_LABEL[slot.value]}' 기본 모델이 드라이브 모델보관함에 들어갔습니다. 아래 모델컷 비교는 이 모델(목록의 첫 번째)로 돌아갑니다.`;}
+    try{await saveBaseModel(slot.value,await toJpeg(src),$('bmName').value);msg.className='st ok';msg.textContent=`저장했습니다 · '${SLOT_LABEL[slot.value]}' 기본 모델이 드라이브 모델보관함에 들어갔습니다. 아래 모델컷은 가장 최근에 저장한 모델로 만들어지고, 얼굴 위쪽은 앱이 잘라 냅니다.`;}
     catch(e){msg.className='st no';msg.textContent='저장 실패: '+e.message;}b.disabled=false;}});g.append(b);out.append(g);};
   $('bmMake').onclick=async()=>{
     if(!confirm('나노바나나로 기본 모델 후보 3장을 만듭니다(유료). 진행할까요?'))return;
@@ -207,7 +219,7 @@ async function saveBaseModel(slot,image,name) {
         if(!r.ok)throw new Error(j.error||'생성 실패');show(j.image);}
       catch(e){out.append(fig(null,`후보 ${i} 실패: ${e.message}`,'no'));}
     }
-    msg.textContent='마음에 드는 후보를 고르세요. 얼굴이 보이거나 옷이 무늬가 있으면 다른 후보를 쓰세요.';$('bmMake').disabled=false;
+    msg.textContent='마음에 드는 후보를 고르세요. 얼굴이 자연스럽지 않거나 옷에 무늬가 있으면 다른 후보를 쓰세요.';$('bmMake').disabled=false;
   };
   $('bmFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){out.textContent='';show(await shrink(f));msg.textContent='내 사진으로 등록합니다. 얼굴이 나오지 않는 구도인지 확인하세요.';}};
 })();
