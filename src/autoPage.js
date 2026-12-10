@@ -4,7 +4,7 @@ import {migrateLibrary,modelsFor,addModel,syncLibrary} from './utils/modelLibrar
 import {tryonInputs} from './utils/modelCut.js';
 import {GARMENTS,sizeFields,newSizeRow,documentBlocks} from './utils/studioDocument.js';
 import {renderDocument} from './utils/studioImages.js';
-import {uploadProductFile} from './utils/googleDrive.js';
+import {uploadProductFile,productPhotoFolder} from './utils/googleDrive.js';
 
 const $=id=>document.getElementById(id);
 let clientId=null,folder=null;
@@ -176,8 +176,9 @@ function card(file,original) {
     }catch(e){pageMsg.className='st no';pageMsg.textContent='만들기 실패: '+e.message;}makePage.disabled=false;}});
   const savePage=el('button',{textContent:'상세페이지 드라이브에 저장',style:'display:none',onclick:async()=>{
     try{const f=await connect();pageMsg.textContent='드라이브에 저장 중…';
-      await uploadProductFile(f.id,product,{kind:'detailpage',name:`${product.name} 상세페이지.png`,blob:pageBlob.b});
-      await log({file:file.name,decision:'detailpage_saved'});pageMsg.className='st ok';pageMsg.textContent=`저장했습니다 · 드라이브 '${f.name}' 폴더`;}
+      const pf=await productPhotoFolder(f.id,product); // 1단계·모델컷이 저장되는 그 상품 폴더
+      await uploadProductFile(pf.id,product,{kind:'detailpage',name:`${product.name} 상세페이지.png`,blob:pageBlob.b});
+      await log({file:file.name,decision:'detailpage_saved'});pageMsg.className='st ok';pageMsg.textContent=`저장했습니다 · 드라이브 '${f.name}' / '${pf.name}' 폴더(1단계·모델컷과 같은 폴더)`;}
     catch(e){pageMsg.className='st no';pageMsg.textContent='저장 실패: '+e.message;}}});
   box.append(el('h3',{textContent:'상세페이지'}),el('div',{className:'act'},'옷 종류 ',garment,' ',T.name,' ',T.intro),el('div',{},T.desc),el('div',{className:'act'},T.material,' ',T.care,' ',T.fit),el('div',{},'사이즈표(직접 입력):',sizeBox),el('div',{className:'act'},copyBtn,makePage,savePage),pageMsg,pagePrev);
   actions.append(approve,reject,hold,reason,redo);
