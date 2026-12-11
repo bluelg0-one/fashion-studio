@@ -199,6 +199,17 @@ export async function listFolderImages(folderId) {
   } while(page);
   return out;
 }
+// ---- 작업중/작업완료 폴더(대량 처리): 작업 폴더 안의 하위 폴더 ----
+export async function subFolder(parentId,name) {
+  const query=`'${esc(parentId)}' in parents and name='${esc(name)}' and mimeType='${FOLDER_MIME}' and trashed=false`;
+  const found=((await (await call(`${API}/files?q=${q(query)}&fields=${q('files(id,name)')}&spaces=drive`)).json()).files||[])[0];
+  if(found)return found;
+  return (await call(`${API}/files?fields=id,name`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,mimeType:FOLDER_MIME,parents:[parentId]})})).json();
+}
+export async function uploadImage(parentId,file) {return uploadBlob({name:file.name,parents:[parentId]},file.type?file:new Blob([file],{type:'image/jpeg'}));}
+export async function moveFile(id,from,to) {
+  await call(`${API}/files/${q(id)}?addParents=${q(to)}&removeParents=${q(from)}&fields=id`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{}'});
+}
 export async function downloadFile(id) {return (await call(`${API}/files/${q(id)}?alt=media`)).blob();}
 
 // ---- 상품 폴더 안의 상세페이지·채널 묶음 파일(지시서 011) ----
