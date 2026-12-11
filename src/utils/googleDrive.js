@@ -1,7 +1,7 @@
 // 구글 드라이브 저장 (사장님 구글 계정, 무료 15GB).
-// 권한은 drive.file 하나만 씁니다: 앱이 만든 폴더·파일만 보고 쓸 수 있고, 드라이브의 다른 파일은 볼 수 없습니다.
+// 권한은 drive(전체) 하나를 씁니다(사장님 결정 2026-12-11): 드라이브 웹에서 '작업중' 폴더에 직접 넣은 사진도 읽고 '작업완료'로 옮기기 위해서. (이전: drive.file — 앱이 만든 파일만, 드라이브의 다른 파일은 볼 수 없습니다.
 // 사진은 브라우저 → 구글 드라이브로 바로 갑니다(우리 서버를 거치지 않음).
-const SCOPE='https://www.googleapis.com/auth/drive.file';
+const SCOPE='https://www.googleapis.com/auth/drive';
 const API='https://www.googleapis.com/drive/v3';
 const UPLOAD='https://www.googleapis.com/upload/drive/v3';
 const FOLDER_MIME='application/vnd.google-apps.folder';
@@ -35,6 +35,8 @@ export async function signIn(clientId) {
       client_id:clientId,scope:SCOPE,
       callback:r=>{
         if(r.error)return reject(new Error(r.error==='access_denied'?'구글 드라이브 접근을 허용하지 않았습니다.':`구글 로그인 실패 (${r.error})`));
+        // 구글 동의 창에서 드라이브 권한 체크를 빼면 앱이 '작업중' 폴더를 읽지 못하므로 다시 연결하도록 알립니다.
+        if(window.google.accounts.oauth2.hasGrantedAllScopes&&!window.google.accounts.oauth2.hasGrantedAllScopes(r,SCOPE))return reject(new Error('구글 드라이브 권한이 허용되지 않았습니다. 다시 연결하고 동의 창에서 드라이브 항목을 체크해 주세요.'));
         token={value:r.access_token,expiresAt:Date.now()+(Number(r.expires_in)||3600)*1000};resolve(token);
       },
       error_callback:e=>reject(new Error(e?.type==='popup_closed'?'구글 로그인 창이 닫혔습니다.':e?.type==='popup_failed_to_open'?'팝업이 차단되었습니다. 주소창 오른쪽의 팝업 차단 표시를 눌러 허용하세요.':'구글 로그인에 실패했습니다.')),
