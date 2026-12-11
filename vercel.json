@@ -18,6 +18,9 @@
     },
     "api/instagram.js": {
       "maxDuration": 120
+    },
+    "api/channel-images.js": {
+      "maxDuration": 60
     }
   }
 }

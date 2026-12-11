@@ -53,3 +53,12 @@ export const naverCreateDraft = (payload, url = getChannelUrl(), request = fetch
 export const naverOriginAreas = async (url = getChannelUrl(), request = fetch) => (await post('/naver/origin-areas', {}, url, request)).areas
 // 쿠팡 키·IP 확인 + 출고지·반품지 목록(읽기만) → {outbound:[{code,name,usable}], returns:[{code,name,courier}]}
 export const coupangCheck = (url = getChannelUrl(), request = fetch) => post('/coupang/check', {}, url, request)
+// 쿠팡 상품 임시저장(도우미가 requested=false·이 판매자 vendorId를 강제, 반품지 주소를 채움) → {sellerProductId, warnings}
+export const coupangCreateDraft = (payload, url = getChannelUrl(), request = fetch) => post('/coupang/draft', { payload }, url, request)
+// 쿠팡용 사진을 공개 저장소(Vercel Blob 'coupang/')에 올림 → 공개 주소. 게시 비밀번호(인스타와 같음) 필요.
+export async function uploadChannelImage(image, password, request = fetch) {
+  const r = await request('/api/channel-images', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image, password }) })
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok || !j.url) throw new Error(j.error || `사진 올리기 실패(${r.status})`)
+  return j.url
+}

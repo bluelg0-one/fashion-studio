@@ -116,7 +116,7 @@ class ChannelHelperTest(unittest.TestCase):
         f = Fake([(200, json.dumps({"content": [{"outboundShippingPlaceCode": 111, "shippingPlaceName": "매장", "usable": True}]}).encode()),
                   (200, json.dumps({"code": 200, "data": {"content": [{"returnCenterCode": "R1", "shippingPlaceName": "반품지", "deliverName": "CJ대한통운"}]}}).encode())])
         r = ch.coupang_places(request=f, keys=keys)
-        self.assertEqual(r, {"outbound": [{"code": 111, "name": "매장", "usable": True}], "returns": [{"code": "R1", "name": "반품지", "courier": "CJ대한통운"}]})
+        self.assertEqual(r, {"outbound": [{"code": 111, "name": "매장", "usable": True}], "returns": [{"code": "R1", "name": "반품지", "courier": "CJ대한통운", "zip": "", "address": "", "addressDetail": "", "phone": ""}]})
         self.assertTrue(all(c[0] == "GET" for c in f.calls))
         self.assertTrue(f.calls[0][1].startswith("https://api-gateway.coupang.com/v2/providers/marketplace_openapi/apis/api/v2/vendor/shipping-place/outbound?"))
         self.assertIn("/vendors/A00012345/returnShippingCenters?", f.calls[1][1])
@@ -130,6 +130,36 @@ class ChannelHelperTest(unittest.TestCase):
         self.assertEqual(e.exception.code, "IP_NOT_ALLOWED")
         with tempfile.TemporaryDirectory() as d:
             self.assertIsNone(ch.load_coupang(os.path.join(d, "none.json")))
+
+    def test_coupang_draft_is_always_temporary_and_fills_return_address(self):
+        keys = {"vendor_id": "A00012345", "access_key": "ak" * 12, "secret_key": "sk" * 12}
+        places = [(200, json.dumps({"content": []}).encode()),
+                  (200, json.dumps({"code": 200, "data": {"content": [{"returnCenterCode": "R1", "shippingPlaceName": "반품지", "returnZipCode": "12345", "returnAddress": "서울", "returnAddressDetail": "1층", "companyContactNumber": "02-000-0000"}]}}).encode())]
+        ok = (200, json.dumps({"code": "200", "message": "", "data": {"code": "SUCCESS", "message": "", "data": 427011919}}).encode())
+        f = Fake(places + [ok])
+        r = ch.create_coupang_draft({"requested": True, "vendorId": "WRONG", "returnCenterCode": "R1", "items": [{"itemName": "x"}]}, request=f, keys=keys)
+        sent = json.loads(f.calls[-1][2])
+        self.assertEqual((f.calls[-1][0], f.calls[-1][1]), ("POST", "https://api-gateway.coupang.com/v2/providers/seller_api/apis/api/v1/marketplace/seller-products"))
+        self.assertIs(sent["requested"], False)
+        self.assertEqual(sent["vendorId"], "A00012345")
+        self.assertEqual((sent["returnZipCode"], sent["returnAddress"], sent["returnAddressDetail"], sent["companyContactNumber"], sent["returnChargeName"]), ("12345", "서울", "1층", "02-000-0000", "반품지"))
+        self.assertEqual(r["sellerProductId"], 427011919)
+        self.assertIs(r["requested"], False)
+
+    def test_coupang_draft_flat_success_with_warning_and_error(self):
+        keys = {"vendor_id": "A00012345", "access_key": "ak" * 12, "secret_key": "sk" * 12}
+        full = {"returnCenterCode": "R1", "returnZipCode": "1", "returnAddress": "a", "items": [{"itemName": "x"}]}
+        f = Fake([(200, json.dumps({"code": "SUCCESS", "message": "[]", "data": 16009258995, "details": "필수 구매 옵션을 입력해주세요"}).encode())])
+        r = ch.create_coupang_draft(full, request=f, keys=keys)
+        self.assertEqual(r["sellerProductId"], 16009258995)
+        self.assertIn("필수 구매 옵션", r["warnings"])
+        self.assertEqual(len(f.calls), 1, "address given: no extra lookup")
+        f = Fake([(200, json.dumps({"code": "ERROR", "message": "유효하지 않은 구매 옵션", "data": None}).encode())])
+        with self.assertRaises(ch.HelperError) as e:
+            ch.create_coupang_draft(full, request=f, keys=keys)
+        self.assertEqual(e.exception.code, "COUPANG_ERROR")
+        with self.assertRaises(ch.HelperError):
+            ch.create_coupang_draft({"items": []}, request=f, keys=keys)
 
     def test_helper_file_is_ascii_for_the_windows_installer(self):
         with open(ch.__file__, encoding="utf-8") as f:

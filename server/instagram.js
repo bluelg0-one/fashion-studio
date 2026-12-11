@@ -98,7 +98,7 @@ async function account(env,request) {
   return {id,username:String(me.username||''),cfg,idSource:'/me'};
 }
 
-function jpegSize(buffer) {
+export function jpegSize(buffer) {
   if(buffer.length<4||buffer[0]!==0xff||buffer[1]!==0xd8)return null;
   for(let i=2;i+9<buffer.length;){
     if(buffer[i]!==0xff)return null;

@@ -406,7 +406,7 @@ npm run dev
 - **아직 없음**: 카테고리 찾기(번호를 직접 넣음), 택배사 코드 목록(직접 넣음, 예시 CJGLS는 확인 못 함).
 - 테스트: `npm test`(모의 응답, 비용 없음). Python 쪽은 `pip install bcrypt` 후 `python server/channel_helper_test.py`(bcrypt가 있으면 `npm test`가 같이 실행).
 
-## 쿠팡 OPEN API 연결 (PC 채널 도우미, 1단계: 키·연결 확인)
+## 쿠팡 OPEN API 임시저장 등록 (PC 채널 도우미)
 
 쿠팡 공식 문서(developers.coupang.com, 2026-12-11 확인): WING ‘판매자정보/추가판매정보’ > OPEN API 키 발급 > **자체개발(직접입력)**에서 업체명·URL·**IP(최대 10개, 개인 PC IP 가능)**를 넣습니다. 키 유효기간 180일(만료 14일 전부터 재발급), 첫 발급 후 실제 권한은 24시간 이상 걸릴 수 있고, **시험용 환경이 없습니다**(실제 계정). 서명은 HMAC-SHA256(`signed-date`(yymmddTHHMMSSZ, GMT)+메서드+경로+쿼리), 헤더 `Authorization: CEA algorithm=HmacSHA256, access-key=…, signed-date=…, signature=…`, 주소 `https://api-gateway.coupang.com`.
 
@@ -414,7 +414,11 @@ npm run dev
 - `POST /coupang/check`: **읽기만** 합니다. 출고지 조회(`GET /v2/providers/marketplace_openapi/apis/api/v2/vendor/shipping-place/outbound`)와 반품지 목록(`GET /v2/providers/openapi/apis/api/v5/vendors/{vendorId}/returnShippingCenters`).
 - 화면(auto.html) **‘쿠팡 (처음 한 번)’**(`src/coupangAuto.js`): ‘쿠팡 연결 확인’ → 출고지·반품지 목록에서 고름 → 이 브라우저에 코드만 기억(상품 등록 때 씀).
 - 시험: 가짜 쿠팡 서버로 화면 → 도우미 → (가짜) 쿠팡을 눌러 보았고, 서명 헤더 형식을 확인했습니다. **진짜 쿠팡 호출은 사장님 PC에서 처음 해 봅니다.**
-- 다음 단계(아직 없음): 상품 생성 `POST /v2/providers/seller_api/apis/api/v1/marketplace/seller-products`를 **`requested:false`(임시저장)**로. 승인요청은 사장님이 WING에서. 사진은 쿠팡이 공개 주소(`vendorPath`, 80/443 포트, 200자 이하)에서 내려받는 방식이라 공개 저장소가 필요합니다. 6월 이후 첫 키 발급 판매자는 브랜드·상품식별정보(GTIN/품번)·필수 구매옵션 입력이 필요하다는 WING 안내가 있습니다.
+- **임시저장 등록** `POST /coupang/draft` → 쿠팡 `POST /v2/providers/seller_api/apis/api/v1/marketplace/seller-products`. 도우미가 **`requested:false`(임시저장, 판매 승인요청 안 함)**와 이 판매자의 vendorId를 항상 덮어쓰고, 반품지 주소·연락처를 반품지 목록에서 채웁니다. 승인요청은 사장님이 WING에서. 응답은 공식 예시의 두 형태(감싼 것·바로 온 것)를 모두 읽고, 성공해도 오는 쿠팡 안내(예: 필수 구매옵션)를 화면에 보여 줍니다.
+- **변환** `src/utils/coupangApiDraft.js`(`coupangProduct`): 공식 요청 예시의 항목 이름 그대로. 브랜드 **DOOSON**(사장님 결정 2026-12-11, API 등록에만. WING 엑셀·ZIP의 `BRAND`는 그대로 ‘브랜드 없음’), 노출상품명 = DOOSON + 상품명, 색상×사이즈 옵션(구매옵션 이름은 카테고리 데이터), 의류 고시정보 9항목, 바코드 없음(사유는 엑셀과 같은 문구), 품번(modelNo) = 상품 코드, 택배사 코드는 쿠팡 택배사 코드 문서 확인값(CJGLS·HYUNDAI(롯데)·HANJIN·EPOST·KGB(로젠)). 판매가 10원 단위, 정가 ≥ 판매가. 비면 지어내지 않고 `missing`.
+- **사진**: 쿠팡은 공개 주소(`vendorPath`, 80/443 포트, 200자 이하)에서 내려받습니다. `api/channel-images.js`·`server/channelImages.js`가 Vercel Blob `coupang/` 폴더에 올립니다(**게시 비밀번호 = 인스타와 같은 INSTAGRAM_POST_PASSWORD**, JPG만, **자동 삭제 없음**: 쿠팡이 언제 내려받는지 확인 못 함). 인스타용 업로드는 비율 제한·하루 뒤 삭제가 있어 쓰지 않습니다. `npm start`(로컬 서버)에는 이 주소가 없어 Vercel에서만 됩니다.
+- **화면(auto.html)** `src/coupangAuto.js`: 위 ‘쿠팡 (처음 한 번)’에 WING 로그인 아이디(vendorUserId, 쿠팡 필수)·택배사·배송비 방식/금액/무료 기준·반품 배송비·출고 소요일·제조자·품질보증기준·A/S 책임자 + 출고지·반품지. 상품 카드 ‘쿠팡에 임시저장 (PC 도우미)’: 카테고리(여성의류 49개, 옷 종류로 추천 3개), 색, 판매가, 정가, 재고, 제조국, 제조연월, 검색어, 게시 비밀번호 → 빈 칸 검사 → 확인 창 → 대표(1000×1000)·모델컷(‘AI 모델 컷’ 표시)·상세(780px, 5000px씩) 사진 업로드 → 임시저장 → 등록상품ID 표시. 같은 상품을 다시 누르면 ‘하나 더 생깁니다’ 경고.
+- 시험: 가짜 쿠팡 서버로 화면 → 도우미 → (가짜) 쿠팡 전체 흐름을 눌러 확인(임시저장·반품지 주소 채움·옵션·고시 9항목·사진 4장). **진짜 쿠팡 상품 등록은 아직 해 보지 않았습니다**(연결 확인만 실제로 성공). 6월 이후 첫 키 발급 판매자는 브랜드·상품식별정보(GTIN/품번)·필수 구매옵션 입력이 필요하다는 WING 안내가 있어, 실제 등록 때 쿠팡 안내 문구를 확인해야 합니다.
 
 ## 편집 흐름
 

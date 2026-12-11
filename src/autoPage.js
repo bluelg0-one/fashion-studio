@@ -11,7 +11,7 @@ import JSZip from 'jszip';
 import {uploadProductFile,productPhotoFolder,subFolder,uploadImage,moveFile,listFolderImages,downloadFile,loadSellerProfile,saveSellerProfile} from './utils/googleDrive.js';
 import {groupItems,progressText} from './utils/workQueue.js';
 import {initNaverBox,naverCardSection,naverCommon,NAVER_DETAIL} from './naverAuto.js';
-import {initCoupangBox} from './coupangAuto.js';
+import {initCoupangBox,coupangCardSection} from './coupangAuto.js';
 
 const $=id=>document.getElementById(id);
 let clientId=null,folder=null,lessons=[];
@@ -277,12 +277,13 @@ function card(item) {
       regMsg.className='st ok';regMsg.textContent=`${title} 이미지 묶음을 내려받았습니다 (대표 1 · 추가 ${chosen.length} · 상세 ${parts.length})${saved}`;
     }catch(e){regMsg.className='st no';regMsg.textContent='만들기 실패: '+e.message;}btn.disabled=false;}});return btn;};
   const cpBtn=pack('쿠팡 이미지 묶음(ZIP) 만들기','coupang','쿠팡',undefined);
+  const cpAuto=coupangCardSection({log,get:()=>({image:state.image,chosen,page:pageBlob.b,name:T.name.value.trim()||product.name,material:T.material.value,care:T.care.value,sizes:rows.map(r=>String(r.size||'').trim()).filter(Boolean),productId:product.id,file:file.name,garment:garment.value})});
   const nvBtn=pack('스마트스토어 이미지 묶음(ZIP) 만들기','naver','스마트스토어',NAVER_DETAIL);
   const nvAuto=naverCardSection({log,get:()=>({image:state.image,chosen,page:pageBlob.b,name:T.name.value.trim()||product.name,material:T.material.value,care:T.care.value,sizes:rows.map(r=>String(r.size||'').trim()).filter(Boolean),productId:product.id,file:file.name})});
 
   box.append(el('h3',{textContent:'등록'}),
     el('div',{},el('b',{textContent:'인스타그램 '}),'(정면 + 모델컷 최대 2장 + 사이즈 입력 시 사이즈 카드)'),el('div',{},igTags),el('div',{},igCap),el('div',{className:'act'},igPw,igDraft,igPost),
-    el('div',{},el('b',{textContent:'쿠팡 '}),'(자동 등록은 아직 불가: 이미지 묶음만 만들어 드립니다. 올리기·가격·카테고리는 WING에서 직접)'),el('div',{className:'act'},cpBtn),
+    cpAuto,el('div',{className:'act'},'직접 올리실 때: ',cpBtn),
     nvAuto,el('div',{className:'act'},'직접 올리실 때: ',nvBtn,' (상세 이미지는 가로 860px로 4000px씩 나눔, 최대 높이 규격은 확인 못 함)'),regMsg);
   actions.append(approve,reject,hold,reason,redo);
   async function run() {

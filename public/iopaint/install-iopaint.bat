@@ -241,6 +241,8 @@ if __name__ == "__main__":
 #   POST /naver/draft   {"payload": {...}} -> registers the product HIDDEN
 #                       (display status SUSPENSION, not on Naver Shopping)
 #   POST /coupang/check -> lists shipping/return places (read only; tests keys + IP)
+#   POST /coupang/draft {"payload": {...}} -> creates the product as TEMPORARY SAVE
+#                       (requested=false: no sale approval request; the owner requests in WING)
 #
 # Keys: run  python channel_helper.py setup-naver  (the "Naver Keys" shortcut does this)
 #       and  python channel_helper.py setup-coupang  (the "Coupang Keys" shortcut).
@@ -558,9 +560,48 @@ def coupang_places(request=http, keys=None):
     return {
         "outbound": [{"code": p.get("outboundShippingPlaceCode"), "name": p.get("shippingPlaceName"), "usable": p.get("usable")}
                      for p in out.get("content", []) if isinstance(p, dict)],
-        "returns": [{"code": p.get("returnCenterCode"), "name": p.get("shippingPlaceName"), "courier": p.get("deliverName")}
-                    for p in (data.get("content") or []) if isinstance(p, dict)],
+        "returns": [return_info(p) for p in (data.get("content") or []) if isinstance(p, dict)],
     }
+
+
+def return_info(p):
+    """Return center fields that product creation needs (from the return center list)."""
+    addr = next((a for a in (p.get("placeAddresses") or []) if isinstance(a, dict)), {})
+    return {"code": p.get("returnCenterCode"), "name": p.get("shippingPlaceName"), "courier": p.get("deliverName"),
+            "zip": p.get("returnZipCode") or addr.get("returnZipCode") or "",
+            "address": p.get("returnAddress") or addr.get("returnAddress") or "",
+            "addressDetail": p.get("returnAddressDetail") or addr.get("returnAddressDetail") or "",
+            "phone": p.get("companyContactNumber") or addr.get("companyContactNumber") or ""}
+
+
+def temporary_payload(payload, keys):
+    """Force 'temporary save': requested=false, this seller's vendorId."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("items"), list) or not payload["items"]:
+        raise HelperError(400, "BAD_REQUEST", "payload.items is missing")
+    p = json.loads(json.dumps(payload))
+    p["requested"] = False
+    p["vendorId"] = keys["vendor_id"]
+    return p
+
+
+def create_coupang_draft(payload, request=http, keys=None):
+    keys = keys or load_coupang()
+    if not keys:
+        raise HelperError(400, "NO_COUPANG_KEYS", "Run the 'Coupang Keys' shortcut on the desktop first.")
+    p = temporary_payload(payload, keys)
+    if not (p.get("returnAddress") and p.get("returnZipCode")):
+        places = coupang_places(request=request, keys=keys)
+        r = next((x for x in places["returns"] if str(x["code"]) == str(p.get("returnCenterCode"))), None)
+        if not r:
+            raise HelperError(400, "BAD_REQUEST", "returnCenterCode not found in this seller's return centers")
+        p.update({"returnChargeName": p.get("returnChargeName") or r["name"], "returnZipCode": r["zip"], "returnAddress": r["address"],
+                  "returnAddressDetail": r["addressDetail"], "companyContactNumber": p.get("companyContactNumber") or r["phone"]})
+    j = coupang_call("POST", "/v2/providers/seller_api/apis/api/v1/marketplace/seller-products", body=p, keys=keys, request=request)
+    # Docs show both {"code":"SUCCESS","data":id,...} and {"code":"200","data":{"code":"SUCCESS","data":id}}.
+    inner = j.get("data") if isinstance(j.get("data"), dict) else j
+    if str(inner.get("code")) != "SUCCESS" or not inner.get("data"):
+        raise HelperError(502, "COUPANG_ERROR", " ".join(str(x) for x in [inner.get("code"), inner.get("message"), inner.get("details")] if x)[:900])
+    return {"ok": True, "sellerProductId": inner.get("data"), "requested": False, "warnings": str(inner.get("details") or "")[:900]}
 
 
 # ---- local server -----------------------------------------------------------
@@ -612,6 +653,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/naver/check":
                 get_token()
                 return self.reply(200, {"ok": True})
+            if path == "/coupang/draft":
+                r = create_coupang_draft(body.get("payload"))
+                print(f"[Channel] Coupang temporary product created: {r['sellerProductId']}", flush=True)
+                return self.reply(200, r)
             if path == "/coupang/check":
                 return self.reply(200, {"ok": True, **coupang_places()})
             if path == "/naver/origin-areas":
