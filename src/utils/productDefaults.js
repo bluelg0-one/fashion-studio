@@ -13,3 +13,16 @@ export function saveDefaults(v) {
 }
 // 사이즈 목록 글자 → ['S','M','L'] (쉼표·공백·슬래시로 나눔)
 export const sizeList=text=>String(text||'').split(/[,\s/]+/).map(s=>s.trim()).filter(Boolean);
+
+// 컴퓨터가 바뀌어도 공통 기재값이 남도록 드라이브(판매자공통값)와 이 브라우저 값을 맞춥니다.
+// 한쪽만 비어 있으면 있는 쪽으로 채우고, 둘 다 있으면 서로 덮어쓰지 않습니다(값을 잃지 않게). merge 키는 합칩니다(이미 등록한 상품 기록).
+const filled=v=>typeof v==='string'?Boolean(v.trim()):Boolean(v&&Object.values(v).some(x=>x!==''&&x!=null));
+export function syncProfile(remote={},local={},mergeKeys=[]) {
+  const r={...remote},l={...local};let push=false;
+  for(const k of Object.keys(l)){
+    if(mergeKeys.includes(k)){const m={...(r[k]||{}),...(l[k]||{})};if(JSON.stringify(m)!==JSON.stringify(r[k]||{}))push=true;r[k]=m;l[k]=m;}
+    else if(filled(l[k])&&!filled(r[k])){r[k]=l[k];push=true;}
+    else if(!filled(l[k])&&filled(r[k]))l[k]=r[k];
+  }
+  return {remote:r,local:l,push};
+}

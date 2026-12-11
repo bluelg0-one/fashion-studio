@@ -13,7 +13,8 @@ const KEY = 'fashion-studio-coupang', DONE = 'fashion-studio-coupang-done', PW_K
 export const WING_PRODUCTS_URL = 'https://wing.coupang.com/'; // 상품 목록의 정확한 주소는 확인 못 함
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const read = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 이번 화면에서만 사용 */ } };
+let syncHook = null; export const setCoupangSync = fn => { syncHook = fn; }; // 바꿀 때마다 드라이브에도 저장(컴퓨터가 바뀌어도 유지)
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 이번 화면에서만 사용 */ } syncHook?.(); };
 export const coupangCommon = () => read(KEY);
 const save = v => write(KEY, {...coupangCommon(), ...v});
 

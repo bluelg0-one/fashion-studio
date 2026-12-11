@@ -10,9 +10,9 @@ import {renderPhoto,splitDetail} from './utils/coupangPackage.js';
 import JSZip from 'jszip';
 import {uploadProductFile,productPhotoFolder,subFolder,uploadImage,moveFile,listFolderImages,downloadFile,loadSellerProfile,saveSellerProfile} from './utils/googleDrive.js';
 import {groupItems,progressText} from './utils/workQueue.js';
-import {productDefaults,saveDefaults,DEFAULT_FIELDS,sizeList} from './utils/productDefaults.js';
-import {initNaverBox,naverCardSection,naverCommon,NAVER_DETAIL} from './naverAuto.js';
-import {initCoupangBox,coupangCardSection} from './coupangAuto.js';
+import {productDefaults,saveDefaults,DEFAULT_FIELDS,sizeList,syncProfile} from './utils/productDefaults.js';
+import {initNaverBox,naverCardSection,naverCommon,NAVER_DETAIL,setNaverSync} from './naverAuto.js';
+import {initCoupangBox,coupangCardSection,setCoupangSync} from './coupangAuto.js';
 
 const $=id=>document.getElementById(id);
 let clientId=null,folder=null,lessons=[];
@@ -57,9 +57,7 @@ async function connect() {
     rememberFolder(folder);
   }
   try{lessons=await readLessons(folder.id);}catch{}
-  try{const sp=await loadSellerProfile(folder.id),g=sp?.guide;if(g&&g!==commonShip()){localStorage.setItem(SHIP_KEY,g);$('ship').value=g;}
-    if(sp?.defaults&&!Object.values(productDefaults()).some(Boolean)){saveDefaults(sp.defaults);for(const [k,i] of Object.entries(defBox.inputs))if(k in sp.defaults)i.value=sp.defaults[k]||'';}
-    if(sp?.naver&&!Object.values(naverCommon()).some(Boolean)){localStorage.setItem('fashion-studio-naver',JSON.stringify(sp.naver));for(const [k,i] of Object.entries(naverBox.inputs))i.value=sp.naver[k]||'';}}catch{}
+  await syncFromDrive().catch(()=>{});
   $('drive').textContent=`구글 드라이브 연결됨 · 폴더: ${folder.name}`;
   return folder;
 }
@@ -82,7 +80,7 @@ async function setCommonShip(v) {
 }
 $('ship').value=commonShip();$('ship').onchange=()=>setCommonShip($('ship').value);
 // 네이버 공통값(처음 한 번): 이 브라우저 + 드라이브 판매자공통값의 naver 칸. 네이버 키는 여기 없음(PC 도우미에만).
-initCoupangBox($('coupangBox'));
+const cpBox=initCoupangBox($('coupangBox'));
 // ---- 상품 공통 기본값(처음 한 번): 모든 카드 칸에 미리 채움. 비밀번호는 드라이브에 올리지 않고 이 브라우저에만. ----
 const defBox=(()=>{
   const box=$('defaultsBox'),v=productDefaults(),inputs={},msg=el('div',{className:'st'});
@@ -97,6 +95,31 @@ const defBox=(()=>{
   return {inputs};
 })();
 const naverBox=initNaverBox($('naverBox'),{onSave:async v=>{if(!hasToken()||!folder)return ' 드라이브를 연결하면 드라이브에도 저장됩니다.';const old=await loadSellerProfile(folder.id)||{};await saveSellerProfile(folder.id,{...old,naver:v});return ' 드라이브에도 저장했습니다.';}});
+// ---- 공통 기재값(배송·교환 문구, 상품 기본값, 네이버, 쿠팡, 등록한 상품 기록)을 드라이브 판매자공통값에도 둬서 컴퓨터가 바뀌어도 유지 ----
+const SYNC={guide:SHIP_KEY,defaults:'fashion-studio-defaults',naver:'fashion-studio-naver',coupang:'fashion-studio-coupang',coupangDone:'fashion-studio-coupang-done',naverDone:'fashion-studio-naver-done'},MERGE=['coupangDone','naverDone'];
+function localProfile() {
+  const out={};for(const [k,key] of Object.entries(SYNC)){const raw=localStorage.getItem(key);if(k==='guide')out[k]=raw||'';else{try{out[k]=JSON.parse(raw||'{}')||{};}catch{out[k]={};}}}
+  delete out.defaults.password;return out; // 비밀번호는 드라이브에 올리지 않음
+}
+function writeLocal(p) {
+  for(const [k,key] of Object.entries(SYNC)){if(k==='guide')localStorage.setItem(key,p[k]||'');else{const v=k==='defaults'?{...p[k],password:productDefaults().password||''}:p[k];localStorage.setItem(key,JSON.stringify(v));}}
+  // 화면 칸 다시 채우기
+  $('ship').value=p.guide||'';
+  for(const [k,i] of Object.entries(defBox.inputs))if(k!=='password')i.value=p.defaults[k]||'';
+  for(const [k,i] of Object.entries(naverBox.inputs))i.value=p.naver[k]||'';
+  for(const [k,i] of Object.entries(cpBox.inputs))i.value=p.coupang[k]||'';
+  for(const [sel,code,name] of [[cpBox.outbound,p.coupang.outboundCode,p.coupang.outboundName],[cpBox.ret,p.coupang.returnCode,p.coupang.returnName]])
+    if(code){if(![...sel.options].some(o=>o.value===String(code)))sel.append(el('option',{value:String(code),textContent:`${name||'저장된 곳'} · ${code}`}));sel.value=String(code);}
+}
+async function syncFromDrive() {
+  const old=await loadSellerProfile(folder.id)||{},{remote,local,push}=syncProfile(Object.fromEntries(Object.keys(SYNC).map(k=>[k,old[k]??(k==='guide'?'':{})])),localProfile(),MERGE);
+  writeLocal(local);
+  if(push)await saveSellerProfile(folder.id,{...old,...remote});
+}
+let pushTimer=null;
+const pushToDrive=()=>{if(!hasToken()||!folder)return;clearTimeout(pushTimer);pushTimer=setTimeout(async()=>{try{const old=await loadSellerProfile(folder.id)||{},p=localProfile();
+  for(const k of MERGE)p[k]={...(old[k]||{}),...p[k]};await saveSellerProfile(folder.id,{...old,...p});}catch{}},1500);};
+setCoupangSync(pushToDrive);setNaverSync(pushToDrive);
 let wf=null;
 async function workFolders() {const f=await connect();if(!wf||wf.root!==f.id)wf={root:f.id,work:await subFolder(f.id,'작업중'),done:await subFolder(f.id,'작업완료')};return wf;}
 

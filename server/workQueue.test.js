@@ -12,3 +12,11 @@ test('progressText counts done, stopped and remaining',()=>{
 });
 import {sizeList} from '../src/utils/productDefaults.js';
 test('sizeList splits common size text',()=>{assert.deepEqual(sizeList('S, M/L  XL'),['S','M','L','XL']);assert.deepEqual(sizeList(''),[]);});
+import {syncProfile} from '../src/utils/productDefaults.js';
+test('syncProfile fills the empty side, never overwrites, merges done maps',()=>{
+ const {remote,local,push}=syncProfile({naver:{asPhone:'010'},coupang:{},guide:'',done:{a:1}},{naver:{},coupang:{leadDays:'1'},guide:'7일',done:{b:2}},['done']);
+ assert.deepEqual(local,{naver:{asPhone:'010'},coupang:{leadDays:'1'},guide:'7일',done:{a:1,b:2}});
+ assert.deepEqual(remote,{naver:{asPhone:'010'},coupang:{leadDays:'1'},guide:'7일',done:{a:1,b:2}});
+ assert.equal(push,true);
+ const same=syncProfile({guide:'x'},{guide:'y'});assert.equal(same.local.guide,'y');assert.equal(same.remote.guide,'x');assert.equal(same.push,false);
+});

@@ -9,7 +9,8 @@ import {productDefaults} from './utils/productDefaults.js';
 const KEY = 'fashion-studio-naver', DONE = 'fashion-studio-naver-done';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const read = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } };
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 못 해도 이번 화면에서는 사용 */ } };
+let syncHook = null; export const setNaverSync = fn => { syncHook = fn; }; // 바꿀 때마다 드라이브에도 저장
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 못 해도 이번 화면에서는 사용 */ } syncHook?.(); };
 export const naverCommon = () => read(KEY);
 export const CENTER_URL = 'https://sell.smartstore.naver.com/#/products/origin-list';
 // 스마트스토어 상세 이미지: 가로 860px, 세로 4000px씩, 장당 10MB 이하 JPG. ※ 네이버 최대 높이·용량 규격은 확인 못 함(쿠팡 10MB와 같게 둠).
