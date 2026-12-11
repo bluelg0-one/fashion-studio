@@ -47,3 +47,5 @@ export const naverCheck = (url = getChannelUrl(), request = fetch) => post('/nav
 export const naverUploadImages = async (images, url = getChannelUrl(), request = fetch) => (await post('/naver/images', { images }, url, request)).urls
 // 상품 등록(도우미가 전시 중지·네이버쇼핑 미노출을 강제) → {originProductNo, smartstoreChannelProductNo}
 export const naverCreateDraft = (payload, url = getChannelUrl(), request = fetch) => post('/naver/draft', { payload }, url, request)
+// 네이버 원산지 코드 목록 → [{code, name}] (고르는 목록용)
+export const naverOriginAreas = async (url = getChannelUrl(), request = fetch) => (await post('/naver/origin-areas', {}, url, request)).areas

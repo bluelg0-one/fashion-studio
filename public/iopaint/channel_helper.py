@@ -4,6 +4,7 @@
 #
 #   GET  /health        -> {"ok": true, "naver": {"configured": bool}}
 #   POST /naver/check   -> gets a Naver token only (tests keys + IP; changes nothing)
+#   POST /naver/origin-areas -> {"areas": [{"code", "name"}]} (origin codes to pick from)
 #   POST /naver/images  {"images": ["data:image/jpeg;base64,...", ...]} -> {"urls": [...]}
 #   POST /naver/draft   {"payload": {...}} -> registers the product HIDDEN
 #                       (display status SUSPENSION, not on Naver Shopping)
@@ -27,6 +28,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST, PORT = "127.0.0.1", int(os.environ.get("CHANNEL_HELPER_PORT", "8082"))
 NAVER_API = "https://api.commerce.naver.com/external"
+# For tests only: a fake Naver server on this PC. Nothing else is accepted.
+if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("CHANNEL_HELPER_TEST_NAVER", "")):
+    NAVER_API = os.environ["CHANNEL_HELPER_TEST_NAVER"]
 KEYS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "channel_keys.json")
 # Only the Fashion Studio pages may use this helper (other websites are refused).
 ALLOWED_ORIGINS = {
@@ -198,6 +202,17 @@ def upload_images(images, request=http, token_fn=get_token):
     return [im.get("url") for im in json.loads(raw).get("images", [])]
 
 
+def origin_areas(request=http, token_fn=get_token):
+    # NOTE: the response shape (originAreaCodeNames: [{code, name}]) is in the public spec,
+    # the path is not. Confirm on first real use.
+    status, raw = request("GET", NAVER_API + "/v1/product-origin-areas", None,
+                          {"Authorization": "Bearer " + token_fn()})
+    if status != 200:
+        raise naver_error(status, raw)
+    j = json.loads(raw)
+    return [{"code": a.get("code"), "name": a.get("name")} for a in j.get("originAreaCodeNames", []) if isinstance(a, dict)]
+
+
 def hidden_payload(payload):
     """Force 'hidden draft': on Naver, registration only allows SALE, so we hide it
     from the store (display SUSPENSION) and keep it off Naver Shopping."""
@@ -272,6 +287,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/naver/check":
                 get_token()
                 return self.reply(200, {"ok": True})
+            if path == "/naver/origin-areas":
+                return self.reply(200, {"ok": True, "areas": origin_areas()})
             if path == "/naver/images":
                 return self.reply(200, {"ok": True, "urls": upload_images(body.get("images"))})
             if path == "/naver/draft":

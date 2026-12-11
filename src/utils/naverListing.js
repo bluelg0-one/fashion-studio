@@ -82,3 +82,21 @@ export function naverDraft(listing, { name, detailHtml, imageUrls = {}, naver = 
   }
   return { payload, missing }
 }
+
+// 자동 제작 화면(auto.html) 입력 → naverDraft가 읽는 listing 모양. 값은 입력된 것만 씁니다(빈 칸은 그대로 비움).
+// sizes: 사이즈표의 사이즈 이름들(없으면 FREE). stocks: {사이즈: 재고}. price: 모든 사이즈 같은 판매가.
+export function autoListing({ name, material, care, color, sizes = [], price, stocks = {}, seller = {}, sku = 'item' }) {
+  const list = [...new Set(sizes.map(str).filter(Boolean))]
+  const use = list.length ? list : ['FREE']
+  const c = str(color)
+  return {
+    titleKo: str(name), material: str(material), care: str(care), madeAt: '', seller,
+    variants: use.map(size => ({ color: c, size, price: { KRW: int(price) }, stock: int(stocks[size]), sku: `${sku}-${c || '색'}-${size}`.slice(0, 50) })),
+  }
+}
+
+// 상세설명 HTML: 네이버에 올린 상세 이미지 주소를 위에서 아래 순서로. 주소는 http(s)만 받습니다.
+export function naverDetailHtml(urls = []) {
+  const ok = urls.filter(u => /^https?:\/\/[^\s"'<>]+$/.test(String(u || '')))
+  return ok.length ? `<div style="text-align:center">${ok.map(u => `<img src="${u}" style="max-width:100%" alt="">`).join('<br>')}</div>` : ''
+}

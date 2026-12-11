@@ -106,6 +106,12 @@ class ChannelHelperTest(unittest.TestCase):
         with open(ch.__file__, encoding="utf-8") as f:
             self.assertTrue(all(ord(c) < 128 for c in f.read()))
 
+    def test_origin_area_codes_are_listed(self):
+        f = Fake([(200, json.dumps({"originAreaCodeNames": [{"code": "00", "name": "국산"}, "bad"]}).encode())])
+        self.assertEqual(ch.origin_areas(request=f, token_fn=lambda: "T"), [{"code": "00", "name": "국산"}])
+        self.assertEqual(f.calls[0][0], "GET")
+        self.assertEqual(f.calls[0][3]["Authorization"], "Bearer T")
+
     def test_only_fashion_studio_origins_allowed(self):
         self.assertIn("https://fashion-studio-flax.vercel.app", ch.ALLOWED_ORIGINS)
         self.assertNotIn("*", ch.ALLOWED_ORIGINS)

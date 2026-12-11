@@ -10,6 +10,7 @@ import {renderPhoto,splitDetail} from './utils/coupangPackage.js';
 import JSZip from 'jszip';
 import {uploadProductFile,productPhotoFolder,subFolder,uploadImage,moveFile,listFolderImages,downloadFile,loadSellerProfile,saveSellerProfile} from './utils/googleDrive.js';
 import {groupItems,progressText} from './utils/workQueue.js';
+import {initNaverBox,naverCardSection,naverCommon,NAVER_DETAIL} from './naverAuto.js';
 
 const $=id=>document.getElementById(id);
 let clientId=null,folder=null,lessons=[];
@@ -54,7 +55,8 @@ async function connect() {
     rememberFolder(folder);
   }
   try{lessons=await readLessons(folder.id);}catch{}
-  try{const g=(await loadSellerProfile(folder.id))?.guide;if(g&&g!==commonShip()){localStorage.setItem(SHIP_KEY,g);$('ship').value=g;}}catch{}
+  try{const sp=await loadSellerProfile(folder.id),g=sp?.guide;if(g&&g!==commonShip()){localStorage.setItem(SHIP_KEY,g);$('ship').value=g;}
+    if(sp?.naver&&!Object.values(naverCommon()).some(Boolean)){localStorage.setItem('fashion-studio-naver',JSON.stringify(sp.naver));for(const [k,i] of Object.entries(naverBox.inputs))i.value=sp.naver[k]||'';}}catch{}
   $('drive').textContent=`구글 드라이브 연결됨 · 폴더: ${folder.name}`;
   return folder;
 }
@@ -76,6 +78,8 @@ async function setCommonShip(v) {
   else $('shipMsg').textContent='이 브라우저에 저장했습니다. 드라이브를 연결하면 드라이브에도 저장됩니다.';
 }
 $('ship').value=commonShip();$('ship').onchange=()=>setCommonShip($('ship').value);
+// 네이버 공통값(처음 한 번): 이 브라우저 + 드라이브 판매자공통값의 naver 칸. 네이버 키는 여기 없음(PC 도우미에만).
+const naverBox=initNaverBox($('naverBox'),{onSave:async v=>{if(!hasToken()||!folder)return ' 드라이브를 연결하면 드라이브에도 저장됩니다.';const old=await loadSellerProfile(folder.id)||{};await saveSellerProfile(folder.id,{...old,naver:v});return ' 드라이브에도 저장했습니다.';}});
 let wf=null;
 async function workFolders() {const f=await connect();if(!wf||wf.root!==f.id)wf={root:f.id,work:await subFolder(f.id,'작업중'),done:await subFolder(f.id,'작업완료')};return wf;}
 
@@ -227,7 +231,7 @@ function card(item) {
     catch(e){pageMsg.className='st no';pageMsg.textContent='저장 실패: '+e.message;return false;}}
   const savePage=el('button',{textContent:'상세페이지 드라이브에 저장',style:'display:none',onclick:()=>doSavePage()});
   box.append(el('h3',{textContent:'상세페이지'}),el('div',{className:'act'},'옷 종류 ',garment,' ',T.name,' ',T.intro),el('div',{},T.desc),el('div',{className:'act'},T.material,' ',T.care,' ',T.fit),el('div',{className:'act'},'핵심 포인트(사진으로 알 수 없는 것, 빈칸은 생략) ',...POINT_FIELDS.map(([k])=>T.pt[k])),el('div',{},T.ship),el('div',{},'사이즈표(직접 입력):',sizeBox),el('div',{className:'act'},copyBtn,makePage,savePage),pageMsg,pagePrev);
-  // ---- 등록: 인스타그램 게시 / 쿠팡 이미지 묶음 / 네이버(미연동) ----
+  // ---- 등록: 인스타그램 게시 / 쿠팡 이미지 묶음 / 네이버(비공개 자동 등록 + 이미지 묶음) ----
   const regMsg=el('div',{className:'st'}),igCap=el('textarea',{rows:6,style:'width:100%',placeholder:'인스타 캡션(아래 "캡션 초안"을 누르면 채워집니다)'}),igTags=el('input',{placeholder:'해시태그 (최대 5개, 예: #데일리룩 #여성의류)',size:40});
   const igPw=el('input',{type:'password',placeholder:'게시 비밀번호',size:16,autocomplete:'off'});try{igPw.value=localStorage.getItem(IG_PW_KEY)||'';}catch{}
   const slideList=()=>instagramSlides({slots:{hero:{enabled:true,image:state.image,label:'정면'}},modelCuts:chosen.map((c,i)=>({id:i,src:c.image,enabled:true})),colors:[],garment:garment.value,rows});
@@ -271,12 +275,13 @@ function card(item) {
       regMsg.className='st ok';regMsg.textContent=`${title} 이미지 묶음을 내려받았습니다 (대표 1 · 추가 ${chosen.length} · 상세 ${parts.length})${saved}`;
     }catch(e){regMsg.className='st no';regMsg.textContent='만들기 실패: '+e.message;}btn.disabled=false;}});return btn;};
   const cpBtn=pack('쿠팡 이미지 묶음(ZIP) 만들기','coupang','쿠팡',undefined);
-  const nvBtn=pack('스마트스토어 이미지 묶음(ZIP) 만들기','naver','스마트스토어',{width:860,maxHeight:4000});
+  const nvBtn=pack('스마트스토어 이미지 묶음(ZIP) 만들기','naver','스마트스토어',NAVER_DETAIL);
+  const nvAuto=naverCardSection({log,get:()=>({image:state.image,chosen,page:pageBlob.b,name:T.name.value.trim()||product.name,material:T.material.value,care:T.care.value,sizes:rows.map(r=>String(r.size||'').trim()).filter(Boolean),productId:product.id,file:file.name})});
 
   box.append(el('h3',{textContent:'등록'}),
     el('div',{},el('b',{textContent:'인스타그램 '}),'(정면 + 모델컷 최대 2장 + 사이즈 입력 시 사이즈 카드)'),el('div',{},igTags),el('div',{},igCap),el('div',{className:'act'},igPw,igDraft,igPost),
     el('div',{},el('b',{textContent:'쿠팡 '}),'(자동 등록은 아직 불가: 이미지 묶음만 만들어 드립니다. 올리기·가격·카테고리는 WING에서 직접)'),el('div',{className:'act'},cpBtn),
-    el('div',{},el('b',{textContent:'네이버 스마트스토어 '}),'(자동 등록 연동 전: 이미지 묶음만. 상세 이미지는 가로 860px로 4000px씩 나누며, 최대 높이 규격은 확인하지 못했습니다)'),el('div',{className:'act'},nvBtn),regMsg);
+    nvAuto,el('div',{className:'act'},'직접 올리실 때: ',nvBtn,' (상세 이미지는 가로 860px로 4000px씩 나눔, 최대 높이 규격은 확인 못 함)'),regMsg);
   actions.append(approve,reject,hold,reason,redo);
   async function run() {
     set('편집·검수 중… (보통 1~2분)');

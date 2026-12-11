@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {buildListing} from '../src/utils/listing.js';
-import {naverDraft, NAVER_HIDDEN} from '../src/utils/naverListing.js';
-import {checkChannelHelper, naverCheck, naverCreateDraft, naverUploadImages, helperMessage, HELPER_OFF, DEFAULT_CHANNEL_URL} from '../src/utils/channelHelper.js';
+import {naverDraft, NAVER_HIDDEN, autoListing, naverDetailHtml} from '../src/utils/naverListing.js';
+import {checkChannelHelper, naverCheck, naverCreateDraft, naverUploadImages, naverOriginAreas, helperMessage, HELPER_OFF, DEFAULT_CHANNEL_URL} from '../src/utils/channelHelper.js';
 import {DIR} from '../scripts/sync-iopaint-installer.mjs';
 // 네이버 스마트스토어 연동(PC 채널 도우미). 네이버 실제 호출·유료 호출 없음. 판매자 값은 가짜 값만 씁니다.
 
@@ -42,6 +42,21 @@ test('naver draft: never invents values — empty material/price/category/AS com
  assert.ok(naverDraft(full(),{...input,name:'가'.repeat(101)}).missing.some(m=>m.key==='name'),'100자 제한');
 });
 
+test('auto page input → naver draft: one price for all sizes, stock per size, FREE when no size table, nothing invented',()=>{
+ const L=autoListing({name:'여성 니트',material:'면 100%',care:'손세탁',color:'아이보리',sizes:['S','M',''],price:'29000',stocks:{S:5,M:3},seller:SELLER,sku:'abc'});
+ assert.deepEqual(L.variants.map(v=>[v.color,v.size,v.price.KRW,v.stock,v.sku]),[['아이보리','S',29000,5,'abc-아이보리-S'],['아이보리','M',29000,3,'abc-아이보리-M']]);
+ const {payload}=naverDraft(L,{...input,name:undefined});
+ assert.equal(payload.originProduct.name,'여성 니트');assert.equal(payload.originProduct.stockQuantity,8);
+ const free=autoListing({name:'x',color:'블랙',price:'1000',stocks:{FREE:2}});assert.deepEqual(free.variants.map(v=>v.size),['FREE']);
+ const empty=autoListing({name:'x',sizes:['S'],price:'',stocks:{}});
+ assert.deepEqual(naverDraft(empty,input).missing.map(m=>m.key).filter(k=>['prices','colors','material'].includes(k)),['prices','colors','material']);
+});
+
+test('naver detail HTML: only http(s) image addresses, in order',()=>{
+ assert.equal(naverDetailHtml(['https://a/1.jpg','javascript:alert(1)','https://a/2.jpg"><script>']),'<div style="text-align:center"><img src="https://a/1.jpg" style="max-width:100%" alt=""></div>');
+ assert.equal(naverDetailHtml([]),'');
+});
+
 test('channel helper client: health, Korean messages for helper codes, offline message',async()=>{
  const calls=[];
  const fake=(status,body)=>async(url,opt={})=>{calls.push([url,opt]);return {ok:status<400,status,json:async()=>body};};
@@ -54,7 +69,9 @@ test('channel helper client: health, Korean messages for helper codes, offline m
  const urls=await naverUploadImages(['data:image/jpeg;base64,AA=='],DEFAULT_CHANNEL_URL,fake(200,{ok:true,urls:['u1']}));
  assert.deepEqual(urls,['u1']);assert.equal(calls[0][0],'http://127.0.0.1:8082/naver/images');
  const r=await naverCreateDraft({originProduct:{}},DEFAULT_CHANNEL_URL,fake(200,{ok:true,originProductNo:11,display:'SUSPENSION'}));
- assert.equal(r.originProductNo,11);assert.equal(JSON.parse(calls[1][1].body).payload.originProduct!==undefined,true);
+ assert.equal(r.originProductNo,11);
+ assert.deepEqual(await naverOriginAreas(DEFAULT_CHANNEL_URL,fake(200,{ok:true,areas:[{code:'00',name:'국산'}]})),[{code:'00',name:'국산'}]);
+ assert.equal(calls.at(-1)[0],'http://127.0.0.1:8082/naver/origin-areas');assert.equal(JSON.parse(calls[1][1].body).payload.originProduct!==undefined,true);
 });
 
 test('PC helper: localhost only, allow-list of Fashion Studio origins, forces hidden display, no secret in logs',()=>{
@@ -74,4 +91,13 @@ const PY=['python3','python'].find(p=>spawnSync(p,['-c','import bcrypt'],{stdio:
 test('PC helper Python tests (signature = Naver docs example, token spec, hidden draft)',{skip:PY?false:'bcrypt가 있는 Python이 없어 건너뜀 (pip install bcrypt 후 python server/channel_helper_test.py)'},()=>{
  const r=spawnSync(PY,['server/channel_helper_test.py'],{encoding:'utf8'});
  assert.equal(r.status,0,r.stderr);
+});
+
+test('smartstore detail image spec has a size limit (was missing → "NaNMB" error on both naver buttons)',async()=>{
+ const {NAVER_DETAIL}=await import('../src/naverAuto.js');
+ assert.ok(Number.isFinite(NAVER_DETAIL.maxBytes)&&NAVER_DETAIL.maxBytes>0);assert.equal(NAVER_DETAIL.width,860);
+ const page=fs.readFileSync(new URL('../src/autoPage.js',import.meta.url),'utf8');
+ assert.match(page,/'스마트스토어',NAVER_DETAIL\)/,'ZIP 버튼도 같은 규격 사용');
+ const py=fs.readFileSync(new URL('channel_helper.py',DIR),'utf8');
+ assert.match(py,/\^http:\/\/127\\\.0\\\.0\\\.1:\\d\+\$/,'시험용 가짜 네이버 주소는 이 PC(127.0.0.1)만');
 });
