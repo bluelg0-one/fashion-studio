@@ -4,3 +4,5 @@ dist
 .env.local
 
 hosted
+channel_keys.json
+__pycache__/

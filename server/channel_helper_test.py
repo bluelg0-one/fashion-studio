@@ -1,0 +1,116 @@
+# Tests for public/iopaint/channel_helper.py (no network, no real keys).
+# Run: python server/channel_helper_test.py   (needs: pip install bcrypt)
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.dont_write_bytecode = True  # keep public/iopaint free of __pycache__
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("channel_helper", os.path.join(HERE, "..", "public", "iopaint", "channel_helper.py"))
+ch = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ch)
+
+FAKE = {"client_id": "aaaabbbbcccc", "client_secret": "$2a$10$abcdefghijklmnopqrstuv"}
+
+
+class Fake:
+    def __init__(self, responses):
+        self.responses, self.calls = list(responses), []
+
+    def __call__(self, method, url, body=None, headers=None, timeout=60):
+        self.calls.append((method, url, body, headers or {}))
+        return self.responses.pop(0)
+
+
+class ChannelHelperTest(unittest.TestCase):
+    def setUp(self):
+        ch.state.update(token=None, expires=0.0)
+
+    def test_signature_matches_naver_docs_example(self):
+        # Example values and expected result are copied from Naver's official API docs.
+        self.assertEqual(ch.signature(FAKE["client_id"], FAKE["client_secret"], 1643961623299),
+                         "JDJhJDEwJGFiY2RlZmdoaWprbG1ub3BxcnN0dXVCVldZSk42T0VPdEx1OFY0cDQxa2IuTnpVaUEzbmsy")
+
+    def test_token_request_follows_standard_spec_and_is_cached(self):
+        f = Fake([(200, json.dumps({"access_token": "T1", "expires_in": 10800}).encode())])
+        clock = [1643961623.299]
+        t = ch.get_token(FAKE, request=f, now=lambda: clock[0])
+        self.assertEqual(t, "T1")
+        method, url, body, headers = f.calls[0]
+        self.assertEqual((method, url), ("POST", "https://api.commerce.naver.com/external/v1/oauth2/token"))
+        self.assertEqual(headers["Content-Type"], "application/x-www-form-urlencoded")
+        form = dict(p.split("=", 1) for p in body.decode().split("&"))
+        self.assertEqual(form["grant_type"], "client_credentials")
+        self.assertEqual(form["type"], "SELF")
+        self.assertEqual(form["timestamp"], "1643961623299")
+        self.assertNotIn("abcdefghijklmnopqrstuv", body.decode(), "secret itself is never sent")
+        clock[0] += 3600
+        self.assertEqual(ch.get_token(FAKE, request=f, now=lambda: clock[0]), "T1")
+        self.assertEqual(len(f.calls), 1, "token reused while valid")
+
+    def test_ip_refusal_becomes_korean_instruction(self):
+        f = Fake([(403, json.dumps({"code": "GW.IP_NOT_ALLOWED", "message": "호출이 허용되지 않은 IP입니다."}).encode())])
+        with self.assertRaises(ch.HelperError) as e:
+            ch.get_token(FAKE, request=f, now=lambda: 1.0)
+        self.assertEqual(e.exception.code, "IP_NOT_ALLOWED")
+        self.assertIn("허용되지 않은 IP", e.exception.detail, "Naver's own words are kept")
+
+    def test_words_containing_ip_are_not_ip_errors(self):
+        e = ch.naver_error(400, json.dumps({"code": "BAD_REQUEST", "message": "SHIPPING fee invalid"}).encode())
+        self.assertEqual(e.code, "NAVER_ERROR")
+        self.assertEqual(ch.naver_error(403, b"{}").code, "AUTH_FAILED")
+        self.assertEqual(ch.naver_error(429, b"{}").code, "RATE_LIMIT")
+
+    def test_missing_keys_explains_what_to_do(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(ch.load_keys(os.path.join(d, "none.json")))
+            p = os.path.join(d, "k.json")
+            ch.save_keys(" id ", " $2a$secret ", p)
+            self.assertEqual(ch.load_keys(p), {"client_id": "id", "client_secret": "$2a$secret"})
+
+    def test_draft_is_always_hidden_even_if_payload_says_on(self):
+        payload = {"originProduct": {"statusType": "SALE", "name": "x"},
+                   "smartstoreChannelProduct": {"channelProductDisplayStatusType": "ON", "naverShoppingRegistration": True},
+                   "windowChannelProduct": {"channelNo": 1}}
+        f = Fake([(200, json.dumps({"originProductNo": 11, "smartstoreChannelProductNo": 22}).encode())])
+        r = ch.create_draft(payload, request=f, token_fn=lambda: "T")
+        sent = json.loads(f.calls[0][2])
+        self.assertEqual(f.calls[0][1], "https://api.commerce.naver.com/external/v2/products")
+        self.assertEqual(sent["smartstoreChannelProduct"]["channelProductDisplayStatusType"], "SUSPENSION")
+        self.assertFalse(sent["smartstoreChannelProduct"]["naverShoppingRegistration"])
+        self.assertNotIn("windowChannelProduct", sent)
+        self.assertEqual(payload["smartstoreChannelProduct"]["channelProductDisplayStatusType"], "ON", "input not mutated")
+        self.assertEqual(r, {"ok": True, "originProductNo": 11, "smartstoreChannelProductNo": 22, "display": "SUSPENSION"})
+
+    def test_draft_error_shows_invalid_fields(self):
+        f = Fake([(400, json.dumps({"message": "유효성 검사 실패", "invalidInputs": [{"name": "originProduct.leafCategoryId", "message": "필수"}]}).encode())])
+        with self.assertRaises(ch.HelperError) as e:
+            ch.create_draft({"originProduct": {}}, request=f, token_fn=lambda: "T")
+        self.assertEqual(e.exception.code, "NAVER_ERROR")
+        self.assertIn("leafCategoryId", e.exception.detail)
+
+    def test_image_upload_builds_multipart_and_limits_count(self):
+        f = Fake([(200, json.dumps({"images": [{"url": "https://shop-phinf.pstatic.net/a.jpg"}]}).encode())])
+        urls = ch.upload_images(["data:image/jpeg;base64,/9j/AA=="], request=f, token_fn=lambda: "T")
+        self.assertEqual(urls, ["https://shop-phinf.pstatic.net/a.jpg"])
+        self.assertIn(b'name="imageFiles"', f.calls[0][2])
+        with self.assertRaises(ch.HelperError):
+            ch.upload_images(["data:image/png;base64,AA=="] * 11, request=f, token_fn=lambda: "T")
+        with self.assertRaises(ch.HelperError):
+            ch.upload_images(["https://evil.example/x.jpg"], request=f, token_fn=lambda: "T")
+
+    def test_helper_file_is_ascii_for_the_windows_installer(self):
+        with open(ch.__file__, encoding="utf-8") as f:
+            self.assertTrue(all(ord(c) < 128 for c in f.read()))
+
+    def test_only_fashion_studio_origins_allowed(self):
+        self.assertIn("https://fashion-studio-flax.vercel.app", ch.ALLOWED_ORIGINS)
+        self.assertNotIn("*", ch.ALLOWED_ORIGINS)
+        self.assertEqual(ch.HOST, "127.0.0.1")
+
+
+if __name__ == "__main__":
+    unittest.main()
