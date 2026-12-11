@@ -20,6 +20,7 @@ export const HELPER_MESSAGES = {
   BAD_REQUEST: '도우미에 보낸 내용이 올바르지 않습니다.',
   HELPER_ERROR: '채널 도우미에서 오류가 났습니다.',
 }
+export const COUPANG_AUTH = '쿠팡 인증이 거절되었습니다. ‘Coupang Keys’로 넣은 업체코드·Access Key·Secret Key와, WING > 판매자정보 > OPEN API 키에 등록한 IP(지금 이 PC의 IP)를 확인해 주세요. 키를 처음 발급했다면 사용 가능해질 때까지 시간이 걸릴 수 있습니다.'
 export function helperMessage(body = {}) {
   const head = HELPER_MESSAGES[body.error] || '채널 도우미 오류'
   return body.detail ? `${head} (${body.detail})` : head
@@ -39,7 +40,9 @@ async function post(path, body, url, request) {
   try { r = await request(`${base(url)}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) }
   catch { throw Object.assign(new Error(HELPER_OFF), { offline: true }) }
   const j = await r.json().catch(() => ({}))
-  if (!r.ok || j.ok === false) throw Object.assign(new Error(helperMessage(j)), { code: j.error || 'HELPER_ERROR' })
+  // 도우미는 쿠팡 인증 실패도 AUTH_FAILED로 보내므로, 쿠팡 요청이면 쿠팡 안내로 바꿉니다.
+  const msg = path.startsWith('/coupang') && j.error === 'AUTH_FAILED' ? `${COUPANG_AUTH}${j.detail ? ` (${j.detail})` : ''}` : helperMessage(j)
+  if (!r.ok || j.ok === false) throw Object.assign(new Error(msg), { code: j.error || 'HELPER_ERROR' })
   return j
 }
 

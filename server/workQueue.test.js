@@ -20,3 +20,8 @@ test('syncProfile fills the empty side, never overwrites, merges done maps',()=>
  assert.equal(push,true);
  const same=syncProfile({guide:'x'},{guide:'y'});assert.equal(same.local.guide,'y');assert.equal(same.remote.guide,'x');assert.equal(same.push,false);
 });
+import {coupangCheck} from '../src/utils/channelHelper.js';
+test('coupang auth failure shows the Coupang message, not the Naver one',async()=>{
+ const req=async()=>({ok:false,json:async()=>({ok:false,error:'AUTH_FAILED',detail:'[403]'})});
+ await assert.rejects(coupangCheck('http://x',req),e=>/쿠팡 인증/.test(e.message)&&!/네이버/.test(e.message));
+});
