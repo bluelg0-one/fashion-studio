@@ -4,6 +4,7 @@ import {naverDraft, autoListing, naverDetailHtml} from './utils/naverListing.js'
 import {checkChannelHelper, naverCheck, naverOriginAreas, naverUploadImages, naverCreateDraft, HELPER_OFF} from './utils/channelHelper.js';
 import {renderPhoto, splitDetail} from './utils/coupangPackage.js';
 import {blobToDataUrl} from './utils/instagramExport.js';
+import {productDefaults} from './utils/productDefaults.js';
 
 const KEY = 'fashion-studio-naver', DONE = 'fashion-studio-naver-done';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -85,9 +86,10 @@ export function initNaverBox(box, {onSave = async () => ''} = {}) {
 // ---- 상품 카드의 ‘네이버 스마트스토어’ 칸 ----
 // get() = {image, chosen:[{image}], page(Blob), name, material, care, sizes:[...], productId, file}
 export function naverCardSection({get, log = async () => {}}) {
-  const color = el('input', {placeholder: '색 이름 (예: 아이보리)', size: 14});
-  const price = el('input', {placeholder: '판매가(원)', size: 9, inputMode: 'numeric'});
-  const stock = el('input', {placeholder: '재고: 숫자 하나 또는 S:5, M:3', size: 22});
+  const D = productDefaults(); // 상품 공통 기본값으로 미리 채움
+  const color = el('input', {placeholder: '색 이름 (예: 아이보리)', size: 14, value: get().color || ''});
+  const price = el('input', {placeholder: '판매가(원)', size: 9, inputMode: 'numeric', value: D.price || ''});
+  const stock = el('input', {placeholder: '재고: 숫자 하나 또는 S:5, M:3', size: 22, value: D.stock || ''});
   const cat = el('input', {placeholder: '카테고리 번호(비우면 공통값)', size: 18});
   const msg = el('div', {className: 'st'});
   const parseStock = (text, sizes) => {

@@ -7,6 +7,7 @@ import {loadCategories, categoryCandidates, fullPath} from './utils/coupangCateg
 import {renderPhoto, splitDetail} from './utils/coupangPackage.js';
 import {blobToDataUrl} from './utils/instagramExport.js';
 import {ORIGINS} from './utils/coupangRules.js';
+import {productDefaults} from './utils/productDefaults.js';
 
 const KEY = 'fashion-studio-coupang', DONE = 'fashion-studio-coupang-done', PW_KEY = 'fashion-studio-instagram-password';
 export const WING_PRODUCTS_URL = 'https://wing.coupang.com/'; // 상품 목록의 정확한 주소는 확인 못 함
@@ -73,14 +74,16 @@ export function initCoupangBox(box) {
 let catData = null;
 export function coupangCardSection({get, log = async () => {}}) {
   const cat = el('select', {style: 'max-width:340px'}, el('option', {value: '', textContent: '쿠팡 카테고리 (불러오는 중…)'}));
-  const color = el('input', {placeholder: '색 이름', size: 10}), price = el('input', {placeholder: '판매가(원)', size: 9, inputMode: 'numeric'});
-  const orig = el('input', {placeholder: '정가(비우면 판매가)', size: 12, inputMode: 'numeric'}), stock = el('input', {placeholder: '재고: 숫자 하나 또는 S:5, M:3', size: 22});
-  const origin = el('input', {placeholder: '제조국 (예: 한국)', size: 12, value: coupangCommon().lastOrigin || ''});
+  const D = productDefaults(); // 상품 공통 기본값(처음 한 번)으로 미리 채움, 카드에서 고치면 이 상품에만
+  const color = el('input', {placeholder: '색 이름', size: 10, value: get().color || ''}), price = el('input', {placeholder: '판매가(원)', size: 9, inputMode: 'numeric', value: D.price || ''});
+  const orig = el('input', {placeholder: '정가(비우면 판매가)', size: 12, inputMode: 'numeric', value: D.orig || ''}), stock = el('input', {placeholder: '재고: 숫자 하나 또는 S:5, M:3', size: 22, value: D.stock || ''});
+  const origin = el('input', {placeholder: '제조국 (예: 한국)', size: 12, value: D.origin || coupangCommon().lastOrigin || ''});
   origin.setAttribute('list', 'coupang-origins'); // list는 속성으로만 설정 가능
-  const madeAt = el('input', {placeholder: '제조연월 (예: 2026-11)', size: 14});
-  const tags = el('input', {placeholder: '검색어(쉼표로, 선택)', size: 24});
+  const madeAt = el('input', {placeholder: '제조연월 (예: 2026-11)', size: 14, value: D.madeAt || ''});
+  const tags = el('input', {placeholder: '검색어(쉼표로, 선택)', size: 24, value: D.tags || ''});
   const pw = el('input', {type: 'password', placeholder: '게시 비밀번호(인스타와 같음)', size: 18, autocomplete: 'off'});
-  try { pw.value = localStorage.getItem(PW_KEY) || ''; } catch { /* 없음 */ }
+  try { pw.value = D.password || localStorage.getItem(PW_KEY) || ''; } catch { /* 없음 */ }
+  if (pw.value) pw.style.display = 'none'; // 공통값에 저장돼 있으면 숨김
   const msg = el('div', {className: 'st'});
   const drawCats = () => {
     const g = get(), list = catData?.categories || [], top = categoryCandidates(catData, g.garment, {item: g.name});

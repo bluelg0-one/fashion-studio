@@ -10,6 +10,7 @@ import {renderPhoto,splitDetail} from './utils/coupangPackage.js';
 import JSZip from 'jszip';
 import {uploadProductFile,productPhotoFolder,subFolder,uploadImage,moveFile,listFolderImages,downloadFile,loadSellerProfile,saveSellerProfile} from './utils/googleDrive.js';
 import {groupItems,progressText} from './utils/workQueue.js';
+import {productDefaults,saveDefaults,DEFAULT_FIELDS,sizeList} from './utils/productDefaults.js';
 import {initNaverBox,naverCardSection,naverCommon,NAVER_DETAIL} from './naverAuto.js';
 import {initCoupangBox,coupangCardSection} from './coupangAuto.js';
 
@@ -57,6 +58,7 @@ async function connect() {
   }
   try{lessons=await readLessons(folder.id);}catch{}
   try{const sp=await loadSellerProfile(folder.id),g=sp?.guide;if(g&&g!==commonShip()){localStorage.setItem(SHIP_KEY,g);$('ship').value=g;}
+    if(sp?.defaults&&!Object.values(productDefaults()).some(Boolean)){saveDefaults(sp.defaults);for(const [k,i] of Object.entries(defBox.inputs))if(k in sp.defaults)i.value=sp.defaults[k]||'';}
     if(sp?.naver&&!Object.values(naverCommon()).some(Boolean)){localStorage.setItem('fashion-studio-naver',JSON.stringify(sp.naver));for(const [k,i] of Object.entries(naverBox.inputs))i.value=sp.naver[k]||'';}}catch{}
   $('drive').textContent=`구글 드라이브 연결됨 · 폴더: ${folder.name}`;
   return folder;
@@ -81,11 +83,25 @@ async function setCommonShip(v) {
 $('ship').value=commonShip();$('ship').onchange=()=>setCommonShip($('ship').value);
 // 네이버 공통값(처음 한 번): 이 브라우저 + 드라이브 판매자공통값의 naver 칸. 네이버 키는 여기 없음(PC 도우미에만).
 initCoupangBox($('coupangBox'));
+// ---- 상품 공통 기본값(처음 한 번): 모든 카드 칸에 미리 채움. 비밀번호는 드라이브에 올리지 않고 이 브라우저에만. ----
+const defBox=(()=>{
+  const box=$('defaultsBox'),v=productDefaults(),inputs={},msg=el('div',{className:'st'});
+  const grid=el('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 12px'});
+  const save=async()=>{const next={};for(const [k,i] of Object.entries(inputs))next[k]=i.value.trim();saveDefaults(next);
+    msg.textContent='저장했습니다. 지금부터 새로 생기는 상품 카드에 채워집니다.';
+    if(hasToken()&&folder){try{const {password,...pub}=next,old=await loadSellerProfile(folder.id)||{};await saveSellerProfile(folder.id,{...old,defaults:pub});msg.textContent+=' (드라이브에도 저장)';}catch{}}};
+  for(const [k,label,ph] of DEFAULT_FIELDS){inputs[k]=el('input',{value:v[k]||'',placeholder:ph,style:'width:100%',onchange:save});grid.append(el('label',{},label,inputs[k]));}
+  inputs.password=el('input',{type:'password',autocomplete:'off',value:v.password||localStorage.getItem(IG_PW_KEY)||'',placeholder:'Vercel의 INSTAGRAM_POST_PASSWORD',style:'width:100%',onchange:save});
+  grid.append(el('label',{},'게시 비밀번호(인스타·쿠팡 사진 올리기, 한 번만)',inputs.password));
+  box.append(el('div',{},'옷마다 같은 값을 한 번만 적어 두면 모든 상품 카드의 칸에 미리 채워집니다. 다른 옷만 카드에서 고치세요(카드에서 고친 값은 그 상품에만).'),grid,msg);
+  return {inputs};
+})();
 const naverBox=initNaverBox($('naverBox'),{onSave:async v=>{if(!hasToken()||!folder)return ' 드라이브를 연결하면 드라이브에도 저장됩니다.';const old=await loadSellerProfile(folder.id)||{};await saveSellerProfile(folder.id,{...old,naver:v});return ' 드라이브에도 저장했습니다.';}});
 let wf=null;
 async function workFolders() {const f=await connect();if(!wf||wf.root!==f.id)wf={root:f.id,work:await subFolder(f.id,'작업중'),done:await subFolder(f.id,'작업완료')};return wf;}
 
 function card(item) {
+  const D=productDefaults();
   const file={name:item.name},original=item.front;
   const state={image:null,back:null,notes:[],cuts:[],passed:false},product={id:'auto-'+hash((item.ids||[]).join(',')||item.name),name:item.name.replace(/\.[^.]+$/,'')};
   const head=el('div',{className:'hd',textContent:item.name}),row=el('div',{className:'row'},fig(original,'원본 앞면'),...(item.back?[fig(item.back,'원본 뒷면')]:[]));
@@ -198,9 +214,9 @@ function card(item) {
   box.append(el('h3',{textContent:'모델컷'}),el('div',{className:'act'},slot,...picks.map(x=>x.node)),el('div',{className:'act'},make3,makeCuts,saveCuts),cutMsg,cutsRow);
   // 상세페이지: 승인한 1단계 사진 + 모델컷 + 문구 + 사이즈표(사장님 입력) → 한 장의 PNG
   const T={pt:Object.fromEntries(POINT_FIELDS.map(([k,l])=>[k,el('input',{placeholder:l,size:10})])),ship:el('textarea',{placeholder:'배송·교환 안내 문구(직접 입력, 이 브라우저에 기억됨. 비우면 상세페이지에 넣지 않음)',rows:2,style:'width:100%',value:commonShip(),onchange:()=>setCommonShip(T.ship.value)}),name:el('input',{placeholder:'상품명',size:30}),intro:el('input',{placeholder:'소개 한 줄',size:50}),desc:el('textarea',{placeholder:'상품 설명',rows:3,style:'width:100%'}),
-    material:el('input',{placeholder:'소재 (라벨 확인값)',size:30}),care:el('input',{placeholder:'세탁 (예: 손세탁)',size:30}),fit:el('input',{placeholder:'핏 (예: 여유 있는 기본 핏)',size:30})};
+    material:el('input',{placeholder:'소재 (라벨 확인값)',size:30,value:D.material||''}),care:el('input',{placeholder:'세탁 (예: 손세탁)',size:30,value:D.care||''}),fit:el('input',{placeholder:'핏 (예: 여유 있는 기본 핏)',size:30,value:D.fit||''})};
   const garment=el('select',{},...GARMENTS.map(g=>el('option',{value:g.id,textContent:g.label})));
-  let rows=[newSizeRow()];const sizeBox=el('div',{});
+  let rows=sizeList(D.sizes).length?sizeList(D.sizes).map(size=>({...newSizeRow(),size})):[newSizeRow()];const sizeBox=el('div',{});
   const drawSize=()=>{sizeBox.textContent='';const f=sizeFields(garment.value),t=el('table',{border:1,cellPadding:3});
     t.append(el('tr',{},...f.map(([,l])=>el('th',{textContent:l})),el('th',{textContent:''})));
     rows.forEach((r,i)=>t.append(el('tr',{},...f.map(([k])=>el('td',{},el('input',{size:8,value:r[k]||'',oninput:e=>{r[k]=e.target.value;}}))),el('td',{},el('button',{textContent:'삭제',disabled:rows.length===1,onclick:()=>{rows.splice(i,1);drawSize();}})))));
@@ -210,7 +226,7 @@ function card(item) {
   async function doCopy() {
     if(!state.image){pageMsg.textContent='먼저 1단계 결과가 필요합니다.';return false;}let ok=false;
     copyBtn.disabled=true;pageMsg.className='st';pageMsg.textContent='사진에서 보이는 내용으로 문구를 쓰는 중…';
-    try{const c=await call({action:'copy',image:state.image,name:T.name.value});T.name.value=T.name.value||c.headline;T.intro.value=c.intro;T.desc.value=c.description;pageMsg.textContent='초안입니다. 소재·치수 같은 사진으로 알 수 없는 내용은 쓰지 않았으니, 확인하고 고쳐 주세요.';ok=true;}
+    try{const c=await call({action:'copy',image:state.image,name:T.name.value});T.name.value=T.name.value||c.headline;T.intro.value=c.intro;T.desc.value=c.description;pageMsg.textContent='초안입니다. 소재·치수 같은 사진으로 알 수 없는 내용은 쓰지 않았으니, 확인하고 고쳐 주세요.';ok=true;if(!igCap.value.trim())igDraft.onclick();}
     catch(e){pageMsg.className='st no';pageMsg.textContent=e.message;}copyBtn.disabled=false;return ok;}
   const copyBtn=el('button',{textContent:'문구 자동 작성 (Claude, 유료)',onclick:()=>doCopy()});
   async function doPage() {
@@ -234,8 +250,9 @@ function card(item) {
   const savePage=el('button',{textContent:'상세페이지 드라이브에 저장',style:'display:none',onclick:()=>doSavePage()});
   box.append(el('h3',{textContent:'상세페이지'}),el('div',{className:'act'},'옷 종류 ',garment,' ',T.name,' ',T.intro),el('div',{},T.desc),el('div',{className:'act'},T.material,' ',T.care,' ',T.fit),el('div',{className:'act'},'핵심 포인트(사진으로 알 수 없는 것, 빈칸은 생략) ',...POINT_FIELDS.map(([k])=>T.pt[k])),el('div',{},T.ship),el('div',{},'사이즈표(직접 입력):',sizeBox),el('div',{className:'act'},copyBtn,makePage,savePage),pageMsg,pagePrev);
   // ---- 등록: 인스타그램 게시 / 쿠팡 이미지 묶음 / 네이버(비공개 자동 등록 + 이미지 묶음) ----
-  const regMsg=el('div',{className:'st'}),igCap=el('textarea',{rows:6,style:'width:100%',placeholder:'인스타 캡션(아래 "캡션 초안"을 누르면 채워집니다)'}),igTags=el('input',{placeholder:'해시태그 (최대 5개, 예: #데일리룩 #여성의류)',size:40});
-  const igPw=el('input',{type:'password',placeholder:'게시 비밀번호',size:16,autocomplete:'off'});try{igPw.value=localStorage.getItem(IG_PW_KEY)||'';}catch{}
+  const regMsg=el('div',{className:'st'}),igCap=el('textarea',{rows:6,style:'width:100%',placeholder:'인스타 캡션(아래 "캡션 초안"을 누르면 채워집니다)'}),igTags=el('input',{placeholder:'해시태그 (최대 5개, 예: #데일리룩 #여성의류)',size:40,value:D.hashtags||''});
+  const igPw=el('input',{type:'password',placeholder:'게시 비밀번호',size:16,autocomplete:'off'});try{igPw.value=D.password||localStorage.getItem(IG_PW_KEY)||'';}catch{}
+  if(igPw.value)igPw.style.display='none'; // 공통값에 저장돼 있으면 칸을 숨김
   const slideList=()=>instagramSlides({slots:{hero:{enabled:true,image:state.image,label:'정면'}},modelCuts:chosen.map((c,i)=>({id:i,src:c.image,enabled:true})),colors:[],garment:garment.value,rows});
   const igDraft=el('button',{textContent:'캡션 초안',onclick:()=>{
     const list=slideList(),ai=aiLineOf(list);
@@ -277,9 +294,9 @@ function card(item) {
       regMsg.className='st ok';regMsg.textContent=`${title} 이미지 묶음을 내려받았습니다 (대표 1 · 추가 ${chosen.length} · 상세 ${parts.length})${saved}`;
     }catch(e){regMsg.className='st no';regMsg.textContent='만들기 실패: '+e.message;}btn.disabled=false;}});return btn;};
   const cpBtn=pack('쿠팡 이미지 묶음(ZIP) 만들기','coupang','쿠팡',undefined);
-  const cpAuto=coupangCardSection({log,get:()=>({image:state.image,chosen,page:pageBlob.b,name:T.name.value.trim()||product.name,material:T.material.value,care:T.care.value,sizes:rows.map(r=>String(r.size||'').trim()).filter(Boolean),productId:product.id,file:file.name,garment:garment.value})});
+  const cpAuto=coupangCardSection({log,get:()=>({image:state.image,chosen,page:pageBlob.b,name:T.name.value.trim()||product.name,material:T.material.value,care:T.care.value,sizes:rows.map(r=>String(r.size||'').trim()).filter(Boolean),productId:product.id,file:file.name,garment:garment.value,color:item.color||''})});
   const nvBtn=pack('스마트스토어 이미지 묶음(ZIP) 만들기','naver','스마트스토어',NAVER_DETAIL);
-  const nvAuto=naverCardSection({log,get:()=>({image:state.image,chosen,page:pageBlob.b,name:T.name.value.trim()||product.name,material:T.material.value,care:T.care.value,sizes:rows.map(r=>String(r.size||'').trim()).filter(Boolean),productId:product.id,file:file.name})});
+  const nvAuto=naverCardSection({log,get:()=>({image:state.image,chosen,page:pageBlob.b,name:T.name.value.trim()||product.name,material:T.material.value,care:T.care.value,sizes:rows.map(r=>String(r.size||'').trim()).filter(Boolean),productId:product.id,file:file.name,color:item.color||''})});
 
   box.append(el('h3',{textContent:'등록'}),
     el('div',{},el('b',{textContent:'인스타그램 '}),'(정면 + 모델컷 최대 2장 + 사이즈 입력 시 사이즈 카드)'),el('div',{},igTags),el('div',{},igCap),el('div',{className:'act'},igPw,igDraft,igPost),
@@ -363,7 +380,7 @@ $('go').onclick=async()=>{
     const byId=new Map(photos.map(p=>[p.id,p]));
     const cards=[];
     for(const g of groups){
-      const it={name:g.name,front:await shrink(byId.get(g.front).blob),back:g.back?await shrink(byId.get(g.back).blob):null,ids:g.ids,notes:g.notes,status:'waiting'};
+      const it={name:g.name,front:await shrink(byId.get(g.front).blob),back:g.back?await shrink(byId.get(g.back).blob):null,ids:g.ids,notes:g.notes,color:g.color,status:'waiting'};
       const c=card(it);items.push(it);cards.push([it,c]);$('out').append(c.box);
     }
     $('qMsg').textContent=`분류 끝 · ${groups.length}품목 (사진 ${photos.length}장)${groups.some(g=>g.review)?' · 일부는 분류 확인 필요 표시가 있습니다':''}`;drawProgress();

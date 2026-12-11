@@ -1,12 +1,12 @@
 // 대량 처리: 분류 결과(같은 옷끼리 묶음 + 정면/후면)를 '한 품목 = 정면 1장 + 후면 0~1장'으로 정리합니다.
 export function groupItems(classified) {
-  const desc=new Map((classified.garments||[]).map(g=>[g.id,g.description||g.id]));
+  const desc=new Map((classified.garments||[]).map(g=>[g.id,g.description||g.id])),colorOf=new Map((classified.garments||[]).map(g=>[g.id,g.color||'']));
   const by=new Map();
   for(const p of classified.photos||[]){if(!by.has(p.garment))by.set(p.garment,[]);by.get(p.garment).push(p);}
   return [...by].map(([g,list])=>{
     const front=list.find(p=>p.shot==='front')||list.find(p=>p.shot!=='back')||list[0];
     const back=list.find(p=>p.shot==='back'&&p!==front)||null;
-    return {garment:g,name:desc.get(g)||g,front:front.id,back:back?.id||null,ids:list.map(p=>p.id),
+    return {garment:g,name:desc.get(g)||g,color:colorOf.get(g)||'',front:front.id,back:back?.id||null,ids:list.map(p=>p.id),
       review:list.some(p=>p.review)||list.length>2,notes:list.filter(p=>p.review&&p.note).map(p=>p.note)};
   });
 }
