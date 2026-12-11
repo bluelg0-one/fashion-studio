@@ -11,6 +11,7 @@ import JSZip from 'jszip';
 import {uploadProductFile,productPhotoFolder,subFolder,uploadImage,moveFile,listFolderImages,downloadFile,loadSellerProfile,saveSellerProfile} from './utils/googleDrive.js';
 import {groupItems,progressText} from './utils/workQueue.js';
 import {initNaverBox,naverCardSection,naverCommon,NAVER_DETAIL} from './naverAuto.js';
+import {initCoupangBox} from './coupangAuto.js';
 
 const $=id=>document.getElementById(id);
 let clientId=null,folder=null,lessons=[];
@@ -79,6 +80,7 @@ async function setCommonShip(v) {
 }
 $('ship').value=commonShip();$('ship').onchange=()=>setCommonShip($('ship').value);
 // 네이버 공통값(처음 한 번): 이 브라우저 + 드라이브 판매자공통값의 naver 칸. 네이버 키는 여기 없음(PC 도우미에만).
+initCoupangBox($('coupangBox'));
 const naverBox=initNaverBox($('naverBox'),{onSave:async v=>{if(!hasToken()||!folder)return ' 드라이브를 연결하면 드라이브에도 저장됩니다.';const old=await loadSellerProfile(folder.id)||{};await saveSellerProfile(folder.id,{...old,naver:v});return ' 드라이브에도 저장했습니다.';}});
 let wf=null;
 async function workFolders() {const f=await connect();if(!wf||wf.root!==f.id)wf={root:f.id,work:await subFolder(f.id,'작업중'),done:await subFolder(f.id,'작업완료')};return wf;}

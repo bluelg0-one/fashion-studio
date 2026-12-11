@@ -102,6 +102,35 @@ class ChannelHelperTest(unittest.TestCase):
         with self.assertRaises(ch.HelperError):
             ch.upload_images(["https://evil.example/x.jpg"], request=f, token_fn=lambda: "T")
 
+    def test_coupang_signature_follows_official_format(self):
+        import hashlib, hmac, time as t
+        keys = {"vendor_id": "A00012345", "access_key": "ak-1234567890abcdefghij", "secret_key": "sk-1234567890abcdefghij"}
+        fixed = t.strptime("2018-08-09 01:02:03", "%Y-%m-%d %H:%M:%S")
+        auth = ch.coupang_auth("GET", "/v2/x", "a=1&b=2", keys, now=lambda: fixed)
+        want = hmac.new(b"sk-1234567890abcdefghij", b"180809T010203Z" + b"GET" + b"/v2/x" + b"a=1&b=2", hashlib.sha256).hexdigest()
+        self.assertEqual(auth, f"CEA algorithm=HmacSHA256, access-key=ak-1234567890abcdefghij, signed-date=180809T010203Z, signature={want}")
+        self.assertNotIn("sk-1234567890abcdefghij", auth, "secret never sent")
+
+    def test_coupang_places_are_read_only_gets_with_vendor_in_path(self):
+        keys = {"vendor_id": "A00012345", "access_key": "ak" * 12, "secret_key": "sk" * 12}
+        f = Fake([(200, json.dumps({"content": [{"outboundShippingPlaceCode": 111, "shippingPlaceName": "매장", "usable": True}]}).encode()),
+                  (200, json.dumps({"code": 200, "data": {"content": [{"returnCenterCode": "R1", "shippingPlaceName": "반품지", "deliverName": "CJ대한통운"}]}}).encode())])
+        r = ch.coupang_places(request=f, keys=keys)
+        self.assertEqual(r, {"outbound": [{"code": 111, "name": "매장", "usable": True}], "returns": [{"code": "R1", "name": "반품지", "courier": "CJ대한통운"}]})
+        self.assertTrue(all(c[0] == "GET" for c in f.calls))
+        self.assertTrue(f.calls[0][1].startswith("https://api-gateway.coupang.com/v2/providers/marketplace_openapi/apis/api/v2/vendor/shipping-place/outbound?"))
+        self.assertIn("/vendors/A00012345/returnShippingCenters?", f.calls[1][1])
+        self.assertTrue(f.calls[0][3]["Authorization"].startswith("CEA algorithm=HmacSHA256, access-key="))
+
+    def test_coupang_errors_and_missing_keys(self):
+        keys = {"vendor_id": "A00012345", "access_key": "ak" * 12, "secret_key": "sk" * 12}
+        f = Fake([(403, json.dumps({"code": "ERROR", "message": "Your IP address is not allowed"}).encode())])
+        with self.assertRaises(ch.HelperError) as e:
+            ch.coupang_places(request=f, keys=keys)
+        self.assertEqual(e.exception.code, "IP_NOT_ALLOWED")
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(ch.load_coupang(os.path.join(d, "none.json")))
+
     def test_helper_file_is_ascii_for_the_windows_installer(self):
         with open(ch.__file__, encoding="utf-8") as f:
             self.assertTrue(all(ord(c) < 128 for c in f.read()))

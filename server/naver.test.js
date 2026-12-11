@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {buildListing} from '../src/utils/listing.js';
 import {naverDraft, NAVER_HIDDEN, autoListing, naverDetailHtml} from '../src/utils/naverListing.js';
-import {checkChannelHelper, naverCheck, naverCreateDraft, naverUploadImages, naverOriginAreas, helperMessage, HELPER_OFF, DEFAULT_CHANNEL_URL} from '../src/utils/channelHelper.js';
+import {checkChannelHelper, coupangCheck, naverCheck, naverCreateDraft, naverUploadImages, naverOriginAreas, helperMessage, HELPER_OFF, DEFAULT_CHANNEL_URL} from '../src/utils/channelHelper.js';
 import {DIR} from '../scripts/sync-iopaint-installer.mjs';
 // 네이버 스마트스토어 연동(PC 채널 도우미). 네이버 실제 호출·유료 호출 없음. 판매자 값은 가짜 값만 씁니다.
 
@@ -60,11 +60,13 @@ test('naver detail HTML: only http(s) image addresses, in order',()=>{
 test('channel helper client: health, Korean messages for helper codes, offline message',async()=>{
  const calls=[];
  const fake=(status,body)=>async(url,opt={})=>{calls.push([url,opt]);return {ok:status<400,status,json:async()=>body};};
- assert.deepEqual(await checkChannelHelper(DEFAULT_CHANNEL_URL,fake(200,{ok:true,helper:'channel',naver:{configured:true}})),{ok:true,naverConfigured:true});
+ assert.deepEqual(await checkChannelHelper(DEFAULT_CHANNEL_URL,fake(200,{ok:true,helper:'channel',naver:{configured:true},coupang:{configured:true}})),{ok:true,naverConfigured:true,coupangConfigured:true});
  assert.deepEqual(await checkChannelHelper(DEFAULT_CHANNEL_URL,async()=>{throw new Error('down');}),{ok:false});
- await assert.rejects(naverCheck(DEFAULT_CHANNEL_URL,fake(502,{error:'IP_NOT_ALLOWED',detail:'[403] 호출이 허용되지 않은 IP입니다.'})),e=>/API호출 IP/.test(e.message)&&/허용되지 않은 IP/.test(e.message)&&e.code==='IP_NOT_ALLOWED');
+ await assert.rejects(naverCheck(DEFAULT_CHANNEL_URL,fake(502,{error:'IP_NOT_ALLOWED',detail:'[403] 호출이 허용되지 않은 IP입니다.'})),e=>/내 아이피/.test(e.message)&&/허용되지 않은 IP/.test(e.message)&&e.code==='IP_NOT_ALLOWED');
  await assert.rejects(naverCheck(DEFAULT_CHANNEL_URL,async()=>{throw new TypeError('Failed to fetch');}),e=>e.message===HELPER_OFF&&e.offline);
  assert.match(helperMessage({error:'NO_KEYS'}),/Naver Keys/);
+ assert.match(helperMessage({error:'NO_COUPANG_KEYS'}),/Coupang Keys/);
+ const cp=await coupangCheck(DEFAULT_CHANNEL_URL,fake(200,{ok:true,outbound:[{code:1,name:'매장'}],returns:[]}));assert.equal(cp.outbound[0].code,1);
  calls.length=0;
  const urls=await naverUploadImages(['data:image/jpeg;base64,AA=='],DEFAULT_CHANNEL_URL,fake(200,{ok:true,urls:['u1']}));
  assert.deepEqual(urls,['u1']);assert.equal(calls[0][0],'http://127.0.0.1:8082/naver/images');

@@ -406,6 +406,16 @@ npm run dev
 - **아직 없음**: 카테고리 찾기(번호를 직접 넣음), 택배사 코드 목록(직접 넣음, 예시 CJGLS는 확인 못 함).
 - 테스트: `npm test`(모의 응답, 비용 없음). Python 쪽은 `pip install bcrypt` 후 `python server/channel_helper_test.py`(bcrypt가 있으면 `npm test`가 같이 실행).
 
+## 쿠팡 OPEN API 연결 (PC 채널 도우미, 1단계: 키·연결 확인)
+
+쿠팡 공식 문서(developers.coupang.com, 2026-12-11 확인): WING ‘판매자정보/추가판매정보’ > OPEN API 키 발급 > **자체개발(직접입력)**에서 업체명·URL·**IP(최대 10개, 개인 PC IP 가능)**를 넣습니다. 키 유효기간 180일(만료 14일 전부터 재발급), 첫 발급 후 실제 권한은 24시간 이상 걸릴 수 있고, **시험용 환경이 없습니다**(실제 계정). 서명은 HMAC-SHA256(`signed-date`(yymmddTHHMMSSZ, GMT)+메서드+경로+쿼리), 헤더 `Authorization: CEA algorithm=HmacSHA256, access-key=…, signed-date=…, signature=…`, 주소 `https://api-gateway.coupang.com`.
+
+- 네이버와 같은 PC 채널 도우미(`public/iopaint/channel_helper.py`)를 씁니다. 바탕화면 **‘Coupang Keys’**(`coupang-keys.bat`)로 업체코드·Access Key·Secret Key를 넣으면 **사장님 PC의 `channel_keys.json`에만** 저장됩니다(화면·채팅·Vercel에 넣지 않음).
+- `POST /coupang/check`: **읽기만** 합니다. 출고지 조회(`GET /v2/providers/marketplace_openapi/apis/api/v2/vendor/shipping-place/outbound`)와 반품지 목록(`GET /v2/providers/openapi/apis/api/v5/vendors/{vendorId}/returnShippingCenters`).
+- 화면(auto.html) **‘쿠팡 (처음 한 번)’**(`src/coupangAuto.js`): ‘쿠팡 연결 확인’ → 출고지·반품지 목록에서 고름 → 이 브라우저에 코드만 기억(상품 등록 때 씀).
+- 시험: 가짜 쿠팡 서버로 화면 → 도우미 → (가짜) 쿠팡을 눌러 보았고, 서명 헤더 형식을 확인했습니다. **진짜 쿠팡 호출은 사장님 PC에서 처음 해 봅니다.**
+- 다음 단계(아직 없음): 상품 생성 `POST /v2/providers/seller_api/apis/api/v1/marketplace/seller-products`를 **`requested:false`(임시저장)**로. 승인요청은 사장님이 WING에서. 사진은 쿠팡이 공개 주소(`vendorPath`, 80/443 포트, 200자 이하)에서 내려받는 방식이라 공개 저장소가 필요합니다. 6월 이후 첫 키 발급 판매자는 브랜드·상품식별정보(GTIN/품번)·필수 구매옵션 입력이 필요하다는 WING 안내가 있습니다.
+
 ## 편집 흐름
 
 1. 옷 종류와 확인된 상품 정보를 입력하고 대표 정면 사진을 선택합니다.

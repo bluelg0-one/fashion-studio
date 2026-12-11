@@ -10,10 +10,12 @@ const base = url => url.replace(/\/$/, '')
 export const HELPER_OFF = '채널 도우미에 연결할 수 없습니다. 바탕화면의 ‘IOPaint Start’를 켰는지 확인하세요. 예전에 설치했다면 설치 파일(install-iopaint.bat)을 다시 받아 한 번 더 실행해야 도우미가 추가됩니다. 크롬이 "이 기기의 다른 앱에 액세스" 허용을 물으면 허용을 누르세요.'
 export const HELPER_MESSAGES = {
   NO_KEYS: '네이버 키가 아직 없습니다. 바탕화면의 ‘Naver Keys’를 실행해 애플리케이션 ID와 시크릿을 넣은 뒤, ‘IOPaint Start’를 다시 켜 주세요.',
-  IP_NOT_ALLOWED: '네이버가 이 PC의 IP를 허용하지 않았습니다. 네이버에서 "내 아이피"를 검색해 지금 IP를 확인하고, 커머스API센터 > 애플리케이션 상세 > 수정에서 API호출 IP를 바꿔 주세요.',
+  IP_NOT_ALLOWED: '이 PC의 IP가 허용되지 않았습니다. 네이버에서 "내 아이피"를 검색해 지금 IP를 확인하고, 네이버는 커머스API센터 > 애플리케이션 상세 > 수정, 쿠팡은 WING > 판매자정보 > OPEN API 키 > 연동 정보 수정에서 IP를 바꿔 주세요. (쿠팡은 처음 발급 후 사용 권한이 생기기까지 24시간 이상 걸릴 수 있습니다)',
   AUTH_FAILED: '네이버 인증이 거절되었습니다. ‘Naver Keys’로 넣은 애플리케이션 ID·시크릿과 API호출 IP를 확인해 주세요.',
   RATE_LIMIT: '네이버 호출 한도를 넘었습니다. 잠시 후 다시 시도해 주세요.',
   NAVER_ERROR: '네이버가 등록을 거절했습니다. 아래 내용을 확인해 주세요.',
+  NO_COUPANG_KEYS: '쿠팡 키가 아직 없습니다. 바탕화면의 ‘Coupang Keys’를 실행해 업체코드·Access Key·Secret Key를 넣은 뒤, ‘IOPaint Start’를 다시 켜 주세요.',
+  COUPANG_ERROR: '쿠팡이 요청을 거절했습니다. 아래 내용을 확인해 주세요.',
   FORBIDDEN_ORIGIN: '이 도우미는 Fashion Studio 화면에서만 쓸 수 있습니다.',
   BAD_REQUEST: '도우미에 보낸 내용이 올바르지 않습니다.',
   HELPER_ERROR: '채널 도우미에서 오류가 났습니다.',
@@ -28,7 +30,7 @@ export async function checkChannelHelper(url = getChannelUrl(), request = fetch)
     const r = await request(`${base(url)}/health`, { signal: AbortSignal.timeout(2500) })
     if (!r.ok) return { ok: false }
     const h = await r.json()
-    return { ok: h.helper === 'channel', naverConfigured: Boolean(h.naver?.configured) }
+    return { ok: h.helper === 'channel', naverConfigured: Boolean(h.naver?.configured), coupangConfigured: Boolean(h.coupang?.configured) }
   } catch { return { ok: false } }
 }
 
@@ -49,3 +51,5 @@ export const naverUploadImages = async (images, url = getChannelUrl(), request =
 export const naverCreateDraft = (payload, url = getChannelUrl(), request = fetch) => post('/naver/draft', { payload }, url, request)
 // 네이버 원산지 코드 목록 → [{code, name}] (고르는 목록용)
 export const naverOriginAreas = async (url = getChannelUrl(), request = fetch) => (await post('/naver/origin-areas', {}, url, request)).areas
+// 쿠팡 키·IP 확인 + 출고지·반품지 목록(읽기만) → {outbound:[{code,name,usable}], returns:[{code,name,courier}]}
+export const coupangCheck = (url = getChannelUrl(), request = fetch) => post('/coupang/check', {}, url, request)

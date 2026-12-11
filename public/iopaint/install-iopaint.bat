@@ -61,9 +61,10 @@ if not exist "%DIR%\birefnet_server.py" goto fail
 if not exist "%DIR%\channel_helper.py" goto fail
 
 rem ---- 4) Desktop shortcut "IOPaint Start" ----
-echo [4/4] Creating desktop shortcuts "IOPaint Start" and "Naver Keys"...
+echo [4/4] Creating desktop shortcuts "IOPaint Start", "Naver Keys" and "Coupang Keys"...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut([Environment]::GetFolderPath('Desktop')+'\IOPaint Start.lnk'); $s.TargetPath='%DIR%\start-iopaint.bat'; $s.WorkingDirectory='%DIR%'; $s.Save()"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Naver Keys.lnk'); $s.TargetPath='%DIR%\naver-keys.bat'; $s.WorkingDirectory='%DIR%'; $s.Save()"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$w=New-Object -ComObject WScript.Shell; $s=$w.CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Coupang Keys.lnk'); $s.TargetPath='%DIR%\coupang-keys.bat'; $s.WorkingDirectory='%DIR%'; $s.Save()"
 
 echo.
 echo ============================================================
@@ -239,8 +240,10 @@ if __name__ == "__main__":
 #   POST /naver/images  {"images": ["data:image/jpeg;base64,...", ...]} -> {"urls": [...]}
 #   POST /naver/draft   {"payload": {...}} -> registers the product HIDDEN
 #                       (display status SUSPENSION, not on Naver Shopping)
+#   POST /coupang/check -> lists shipping/return places (read only; tests keys + IP)
 #
-# Keys: run  python channel_helper.py setup-naver  (the "Naver Keys" shortcut does this).
+# Keys: run  python channel_helper.py setup-naver  (the "Naver Keys" shortcut does this)
+#       and  python channel_helper.py setup-coupang  (the "Coupang Keys" shortcut).
 # They are saved in channel_keys.json next to this file, on this PC only.
 # The secret is never printed, logged or sent anywhere except Naver's token request
 # (and only as a bcrypt signature, never the secret itself).
@@ -259,9 +262,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST, PORT = "127.0.0.1", int(os.environ.get("CHANNEL_HELPER_PORT", "8082"))
 NAVER_API = "https://api.commerce.naver.com/external"
+COUPANG_API = "https://api-gateway.coupang.com"
 # For tests only: a fake Naver server on this PC. Nothing else is accepted.
 if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("CHANNEL_HELPER_TEST_NAVER", "")):
     NAVER_API = os.environ["CHANNEL_HELPER_TEST_NAVER"]
+if re.match(r"^http://127\.0\.0\.1:\d+$", os.environ.get("CHANNEL_HELPER_TEST_COUPANG", "")):
+    COUPANG_API = os.environ["CHANNEL_HELPER_TEST_COUPANG"]
 KEYS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "channel_keys.json")
 # Only the Fashion Studio pages may use this helper (other websites are refused).
 ALLOWED_ORIGINS = {
@@ -297,16 +303,46 @@ def load_keys(path=KEYS_FILE):
     return None
 
 
-def save_keys(client_id, client_secret, path=KEYS_FILE):
+def save_section(name, values, path=KEYS_FILE):
     data = {}
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
         data = {}
-    data["naver"] = {"client_id": client_id.strip(), "client_secret": client_secret.strip()}
+    data[name] = {k: v.strip() for k, v in values.items()}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f)
+
+
+def save_keys(client_id, client_secret, path=KEYS_FILE):
+    save_section("naver", {"client_id": client_id, "client_secret": client_secret}, path)
+
+
+def load_coupang(path=KEYS_FILE):
+    try:
+        with open(path, encoding="utf-8") as f:
+            k = json.load(f).get("coupang") or {}
+        if k.get("vendor_id") and k.get("access_key") and k.get("secret_key"):
+            return {"vendor_id": k["vendor_id"].strip(), "access_key": k["access_key"].strip(), "secret_key": k["secret_key"].strip()}
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def setup_coupang():
+    import getpass
+    print("Coupang OPEN API keys (WING > seller info > OPEN API key).")
+    print("They are saved on this PC only. Nothing is shown while you type the keys.")
+    vendor = input("Vendor code (starts with A): ").strip()
+    access = getpass.getpass("Access Key (hidden, right-click to paste, then Enter): ").strip()
+    secret = getpass.getpass("Secret Key (hidden, right-click to paste, then Enter): ").strip()
+    if not re.match(r"^[A-Z]\d{8}$", vendor) or len(access) < 20 or len(secret) < 20:
+        print("[ERROR] Vendor code looks like A01234567 and the keys are long. Nothing was saved. Run this again.")
+        return 1
+    save_section("coupang", {"vendor_id": vendor, "access_key": access, "secret_key": secret})
+    print("Saved. Restart \"IOPaint Start\" and press the Coupang check button in Fashion Studio.")
+    return 0
 
 
 def setup_naver():
@@ -470,6 +506,63 @@ def create_draft(payload, request=http, token_fn=get_token):
             "smartstoreChannelProductNo": j.get("smartstoreChannelProductNo"), "display": "SUSPENSION"}
 
 
+# ---- Coupang ----------------------------------------------------------------
+def coupang_auth(method, path, query, keys, now=time.gmtime):
+    """Coupang docs (HMAC Signature): message = signed-date + method + path + query,
+    HMAC-SHA256 hex with the secret key, signed-date = yymmddTHHMMSSZ (GMT)."""
+    import hashlib
+    import hmac
+    signed = time.strftime("%y%m%dT%H%M%SZ", now())
+    sig = hmac.new(keys["secret_key"].encode("utf-8"), (signed + method + path + query).encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"CEA algorithm=HmacSHA256, access-key={keys['access_key']}, signed-date={signed}, signature={sig}"
+
+
+def coupang_error(status, raw):
+    try:
+        j = json.loads(raw or b"{}")
+    except ValueError:
+        j = {}
+    msg = str(j.get("message") or j.get("error") or "")
+    detail = " ".join(x for x in [f"[{status}]", str(j.get("code") or ""), msg] if x)
+    if IP_WORD.search(msg):
+        return HelperError(502, "IP_NOT_ALLOWED", detail)
+    if status == 429:
+        return HelperError(502, "RATE_LIMIT", detail)
+    if status in (401, 403):
+        return HelperError(502, "AUTH_FAILED", detail)
+    return HelperError(502, "COUPANG_ERROR", detail)
+
+
+def coupang_call(method, path, params=None, body=None, keys=None, request=http, now=time.gmtime):
+    keys = keys or load_coupang()
+    if not keys:
+        raise HelperError(400, "NO_COUPANG_KEYS", "Run the 'Coupang Keys' shortcut on the desktop first.")
+    path = path.replace("{vendorId}", keys["vendor_id"])
+    query = urllib.parse.urlencode(params or {})
+    headers = {"Authorization": coupang_auth(method, path, query, keys, now),
+               "Content-Type": "application/json;charset=UTF-8", "X-Requested-By": keys["vendor_id"]}
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+    status, raw = request(method, COUPANG_API + path + ("?" + query if query else ""), data, headers)
+    if status != 200:
+        raise coupang_error(status, raw)
+    return json.loads(raw or b"{}")
+
+
+def coupang_places(request=http, keys=None):
+    """Read only: shipping places (outbound) and return centers of this seller."""
+    out = coupang_call("GET", "/v2/providers/marketplace_openapi/apis/api/v2/vendor/shipping-place/outbound",
+                       {"pageSize": 50, "pageNum": 1}, keys=keys, request=request)
+    ret = coupang_call("GET", "/v2/providers/openapi/apis/api/v5/vendors/{vendorId}/returnShippingCenters",
+                       {"pageNum": 1, "pageSize": 50}, keys=keys, request=request)
+    data = ret.get("data") if isinstance(ret.get("data"), dict) else ret
+    return {
+        "outbound": [{"code": p.get("outboundShippingPlaceCode"), "name": p.get("shippingPlaceName"), "usable": p.get("usable")}
+                     for p in out.get("content", []) if isinstance(p, dict)],
+        "returns": [{"code": p.get("returnCenterCode"), "name": p.get("shippingPlaceName"), "courier": p.get("deliverName")}
+                    for p in (data.get("content") or []) if isinstance(p, dict)],
+    }
+
+
 # ---- local server -----------------------------------------------------------
 class Handler(BaseHTTPRequestHandler):
     def origin_ok(self):
@@ -500,7 +593,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.split("?")[0] == "/health":
-            return self.reply(200, {"ok": True, "helper": "channel", "naver": {"configured": load_keys() is not None}})
+            return self.reply(200, {"ok": True, "helper": "channel", "naver": {"configured": load_keys() is not None},
+                                    "coupang": {"configured": load_coupang() is not None}})
         self.reply(404, {"error": "not found"})
 
     def do_POST(self):
@@ -518,6 +612,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/naver/check":
                 get_token()
                 return self.reply(200, {"ok": True})
+            if path == "/coupang/check":
+                return self.reply(200, {"ok": True, **coupang_places()})
             if path == "/naver/origin-areas":
                 return self.reply(200, {"ok": True, "areas": origin_areas()})
             if path == "/naver/images":
@@ -541,7 +637,10 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "setup-naver":
         sys.exit(setup_naver())
-    print(f"[Channel] Helper on http://{HOST}:{PORT}  (Naver keys: {'OK' if load_keys() else 'not set'})", flush=True)
+    if len(sys.argv) > 1 and sys.argv[1] == "setup-coupang":
+        sys.exit(setup_coupang())
+    print(f"[Channel] Helper on http://{HOST}:{PORT}  (Naver keys: {'OK' if load_keys() else 'not set'},"
+          f" Coupang keys: {'OK' if load_coupang() else 'not set'})", flush=True)
     try:
         ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
     except OSError as e:
@@ -585,5 +684,17 @@ if not exist "%DIR%\channel_helper.py" (
   exit /b 1
 )
 "%DIR%\venv\Scripts\python.exe" "%DIR%\channel_helper.py" setup-naver
+pause
+#==END==#
+#==FILE:coupang-keys.bat==#
+@echo off
+title Coupang keys for Fashion Studio
+set "DIR=%USERPROFILE%\iopaint"
+if not exist "%DIR%\channel_helper.py" (
+  echo The channel helper is not installed. Run install-iopaint.bat again first.
+  pause
+  exit /b 1
+)
+"%DIR%\venv\Scripts\python.exe" "%DIR%\channel_helper.py" setup-coupang
 pause
 #==END==#
