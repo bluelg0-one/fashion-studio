@@ -5,6 +5,7 @@ import {checkChannelHelper, naverCheck, naverOriginAreas, naverUploadImages, nav
 import {renderPhoto, splitDetail} from './utils/coupangPackage.js';
 import {blobToDataUrl} from './utils/instagramExport.js';
 import {productDefaults} from './utils/productDefaults.js';
+import {info} from './utils/ui.js';
 
 const KEY = 'fashion-studio-naver', DONE = 'fashion-studio-naver-done';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -56,7 +57,7 @@ export function initNaverBox(box, {onSave = async () => ''} = {}) {
   grid.append(el('label', {}, '원산지 코드', inputs.originAreaCode, pick), el('label', {}, '원산지 직접 입력 내용', inputs.originContent));
 
   const status = el('span', {className: 'st'});
-  const checkBtn = el('button', {textContent: '네이버 연결 확인 (아무것도 바꾸지 않음)', onclick: async () => {
+  const checkBtn = el('button', {textContent: '네이버 연결 확인', title: '아무것도 바꾸지 않습니다', onclick: async () => {
     checkBtn.disabled = true; status.className = 'st'; status.textContent = '확인 중…';
     try {
       const h = await checkChannelHelper();
@@ -78,7 +79,7 @@ export function initNaverBox(box, {onSave = async () => ''} = {}) {
     areaBtn.disabled = false;
   }});
   box.append(
-    el('div', {}, '상품을 네이버에 ', el('b', {textContent: '비공개(전시 중지)'}), '로 올릴 때 쓰는 값입니다. 한 번 적으면 모든 상품에 씁니다. 네이버 키는 여기 적지 않습니다(바탕화면 ‘Naver Keys’로 PC에만 저장). 요청은 PC의 ‘IOPaint Start’가 함께 켜는 채널 도우미가 보냅니다.'),
+    el('div', {className: 'sub'}, '네이버 공통값', info('상품을 네이버에 ', el('b', {textContent: '비공개(전시 중지)'}), '로 올릴 때 쓰는 값입니다. 한 번 적으면 모든 상품에 씁니다. 네이버 키는 여기 적지 않습니다(바탕화면 ‘Naver Keys’로 PC에만 저장). 요청은 PC의 ‘IOPaint Start’가 함께 켜는 채널 도우미가 보냅니다.')),
     el('div', {className: 'act', style: 'margin:8px 0'}, checkBtn, areaBtn, status),
     grid, msg);
   return {inputs};
@@ -99,7 +100,7 @@ export function naverCardSection({get, log = async () => {}}) {
     for (const part of t.split(/[,\n/]+/)) { const m = part.trim().match(/^(.+?)\s*[:=]\s*(\d+)$/); if (m) out[m[1].trim()] = Number(m[2]); }
     return out;
   };
-  const btn = el('button', {textContent: '네이버에 비공개 등록 (PC 도우미)', onclick: async () => {
+  const btn = el('button', {textContent: '네이버에 비공개 등록', className: 'primary', title: 'PC 도우미가 보냅니다', onclick: async () => {
     const g = get(), done = read(DONE);
     msg.className = 'st no';
     if (!g.image) { msg.textContent = '먼저 1단계 결과가 필요합니다.'; return; }
@@ -140,6 +141,6 @@ export function naverCardSection({get, log = async () => {}}) {
   const was = read(DONE)[get().productId];
   if (was) msg.textContent = `이 상품은 이미 네이버에 비공개로 등록했습니다(원상품번호 ${was}).`;
   return el('div', {},
-    el('div', {}, el('b', {textContent: '네이버 스마트스토어 '}), '(비공개 자동 등록: 전시 중지로 올라가며 손님에게 보이지 않습니다. 사장님 PC에서 ‘IOPaint Start’가 켜져 있어야 합니다)'),
+    el('div', {className: 'sub'}, '네이버 스마트스토어', info('비공개 자동 등록입니다. 전시 중지로 올라가며 손님에게 보이지 않습니다. 사장님 PC에서 ‘IOPaint Start’가 켜져 있어야 합니다.')),
     el('div', {className: 'act'}, color, ' ', price, ' ', stock, ' ', cat, ' ', btn), msg);
 }
