@@ -8,6 +8,7 @@ import {renderPhoto, splitDetail} from './utils/coupangPackage.js';
 import {blobToDataUrl} from './utils/instagramExport.js';
 import {ORIGINS} from './utils/coupangRules.js';
 import {productDefaults} from './utils/productDefaults.js';
+import {info} from './utils/ui.js';
 
 const KEY = 'fashion-studio-coupang', DONE = 'fashion-studio-coupang-done', PW_KEY = 'fashion-studio-instagram-password';
 export const WING_PRODUCTS_URL = 'https://wing.coupang.com/'; // 상품 목록의 정확한 주소는 확인 못 함
@@ -43,7 +44,7 @@ export function initCoupangBox(box) {
   };
   if (v.outboundCode) outbound.append(el('option', {value: v.outboundCode, textContent: `${v.outboundName || '저장된 출고지'} · ${v.outboundCode}`}));
   if (v.returnCode) ret.append(el('option', {value: v.returnCode, textContent: `${v.returnName || '저장된 반품지'} · ${v.returnCode}`}));
-  const btn = el('button', {textContent: '쿠팡 연결 확인 (아무것도 바꾸지 않음)', onclick: async () => {
+  const btn = el('button', {textContent: '쿠팡 연결 확인', title: '아무것도 바꾸지 않습니다', onclick: async () => {
     btn.disabled = true; status.className = 'st'; status.textContent = '확인 중…';
     try {
       const h = await checkChannelHelper();
@@ -64,7 +65,7 @@ export function initCoupangBox(box) {
   grid.append(el('label', {}, '택배사 ', inputs.deliveryCompanyCode), el('label', {}, '배송비 방식 ', inputs.shipMode));
   for (const [k, label, ph] of FIELDS) { inputs[k] = el('input', {value: v[k] || '', placeholder: ph, style: 'width:100%', onchange: saveAll}); grid.append(el('label', {}, label, inputs[k])); }
   box.append(
-    el('div', {}, '쿠팡에 상품을 ', el('b', {textContent: '임시저장'}), '으로 올릴 때 쓰는 값입니다(판매 승인요청은 사장님이 WING에서). 쿠팡 키는 여기 적지 않습니다(바탕화면 ‘Coupang Keys’로 PC에만 저장). 요청은 PC의 ‘IOPaint Start’가 함께 켜는 채널 도우미가 보냅니다. 브랜드는 DOOSON으로 등록합니다.'),
+    el('div', {className: 'sub'}, '쿠팡 공통값', info('쿠팡에 상품을 ', el('b', {textContent: '임시저장'}), '으로 올릴 때 쓰는 값입니다(판매 승인요청은 사장님이 WING에서). 쿠팡 키는 여기 적지 않습니다(바탕화면 ‘Coupang Keys’로 PC에만 저장). 요청은 PC의 ‘IOPaint Start’가 함께 켜는 채널 도우미가 보냅니다. 브랜드는 DOOSON으로 등록합니다.')),
     el('div', {className: 'act', style: 'margin:8px 0'}, btn, status),
     el('div', {className: 'act'}, '출고지 ', outbound, '  반품지 ', ret), grid, msg);
   return {outbound, ret, inputs};
@@ -102,7 +103,7 @@ export function coupangCardSection({get, log = async () => {}}) {
     for (const part of t.split(/[,\n/]+/)) { const m = part.trim().match(/^(.+?)\s*[:=]\s*(\d+)$/); if (m) out[m[1].trim()] = Number(m[2]); }
     return out;
   };
-  const btn = el('button', {textContent: '쿠팡에 임시저장 (PC 도우미)', onclick: async () => {
+  const btn = el('button', {textContent: '쿠팡에 임시저장', className: 'primary', title: 'PC 도우미가 보냅니다', onclick: async () => {
     const g = get(), done = read(DONE), common = coupangCommon(), sizes = g.sizes.length ? g.sizes : ['FREE'];
     const category = (catData?.categories || []).find(c => c.code === cat.value) || (cat.value ? {code: cat.value} : null);
     msg.className = 'st no';
@@ -144,7 +145,7 @@ export function coupangCardSection({get, log = async () => {}}) {
   if (was) msg.textContent = `이 상품은 이미 쿠팡에 임시저장했습니다(등록상품ID ${was}).`;
   const origins = el('datalist', {id: 'coupang-origins'}, ...ORIGINS.map(o => el('option', {value: o})));
   return el('div', {},
-    el('div', {}, el('b', {textContent: '쿠팡 '}), '(임시저장 자동 등록: 판매 승인요청은 하지 않습니다. 사장님 PC에서 ‘IOPaint Start’가 켜져 있어야 합니다)'),
+    el('div', {className: 'sub'}, '쿠팡', info('임시저장 자동 등록입니다. 판매 승인요청은 하지 않습니다. 사장님 PC에서 ‘IOPaint Start’가 켜져 있어야 합니다.')),
     el('div', {className: 'act'}, cat, ' ', color, ' ', price, ' ', orig, ' ', stock),
     el('div', {className: 'act'}, origin, ' ', madeAt, ' ', tags, ' ', pw, ' ', btn, origins), msg);
 }

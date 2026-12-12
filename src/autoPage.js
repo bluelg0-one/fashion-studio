@@ -13,6 +13,7 @@ import {groupItems,progressText} from './utils/workQueue.js';
 import {productDefaults,saveDefaults,DEFAULT_FIELDS,sizeList,syncProfile} from './utils/productDefaults.js';
 import {initNaverBox,naverCardSection,naverCommon,NAVER_DETAIL,setNaverSync} from './naverAuto.js';
 import {initCoupangBox,coupangCardSection,setCoupangSync} from './coupangAuto.js';
+import {info,enableZoom} from './utils/ui.js';
 
 const $=id=>document.getElementById(id);
 let clientId=null,folder=null,lessons=[];
@@ -20,7 +21,16 @@ fetch('/api/studio?action=status').then(r=>r.json()).then(j=>{clientId=j.googleC
 
 const shrink=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1024/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*s);c.height=Math.round(i.height*s);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.9));};i.onerror=no;i.src=URL.createObjectURL(f);});
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e;};
-const fig=(src,cap,cls)=>{const f=el('figure');if(src)f.append(el('img',{src}));f.append(el('figcaption',{textContent:cap,className:cls||''}));return f;};
+// 사진 칸: 사진은 크게, 설명은 첫 마디만 보이고 나머지는 i 아이콘 뒤에 숨김
+const fig=(src,cap,cls)=>{const f=el('figure'),text=String(cap),[first]=text.split(' · ');
+  f.append(src?el('img',{src,alt:first}):el('div',{className:'noimg',textContent:'!'}));
+  const c=el('figcaption',{className:cls||''},el('span',{className:'cap',textContent:first,title:text}));
+  if(text!==first||first.length>16)c.append(info(text));
+  f.append(c);return f;};
+// 카드 안 단계 묶음(접고 펼치기)과 고급 옵션
+const sec=(title,open,tip,...kids)=>{const d=el('details',{className:'sec',open});d.append(el('summary',{},title,...(tip?[tip]:[])),...kids);return d;};
+const more=(title,...kids)=>{const d=el('details',{className:'more'});d.append(el('summary',{},title),...kids);return d;};
+enableZoom();
 const toJpeg=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0);ok(c.toDataURL('image/jpeg',.92));};i.onerror=no;i.src=src;});
 const SLOT_LABEL={top:'상의(상반신)',bottom:'하의(하반신)',dress:'원피스'};
 // 얼굴이 나온 모델컷에서 턱 끝(상의·원피스) 또는 허리선(하의) 위쪽을 앱이 잘라 냅니다. AI가 얼굴을 지우면 마네킹처럼 보여 어색하므로, 얼굴은 그대로 만들고 구도에서만 뺍니다.
@@ -91,7 +101,7 @@ const defBox=(()=>{
   for(const [k,label,ph] of DEFAULT_FIELDS){inputs[k]=el('input',{value:v[k]||'',placeholder:ph,style:'width:100%',onchange:save});grid.append(el('label',{},label,inputs[k]));}
   inputs.password=el('input',{type:'password',autocomplete:'off',value:v.password||localStorage.getItem(IG_PW_KEY)||'',placeholder:'Vercel의 INSTAGRAM_POST_PASSWORD',style:'width:100%',onchange:save});
   grid.append(el('label',{},'게시 비밀번호(인스타·쿠팡 사진 올리기, 한 번만)',inputs.password));
-  box.append(el('div',{},'옷마다 같은 값을 한 번만 적어 두면 모든 상품 카드의 칸에 미리 채워집니다. 다른 옷만 카드에서 고치세요(카드에서 고친 값은 그 상품에만).'),grid,msg);
+  box.append(el('div',{className:'sub'},'모든 상품에 같은 값',info('옷마다 같은 값을 한 번만 적어 두면 모든 상품 카드의 칸에 미리 채워집니다. 다른 옷만 카드에서 고치세요(카드에서 고친 값은 그 상품에만).')),grid,msg);
   return {inputs};
 })();
 const naverBox=initNaverBox($('naverBox'),{onSave:async v=>{if(!hasToken()||!folder)return ' 드라이브를 연결하면 드라이브에도 저장됩니다.';const old=await loadSellerProfile(folder.id)||{};await saveSellerProfile(folder.id,{...old,naver:v});return ' 드라이브에도 저장했습니다.';}});
@@ -128,10 +138,10 @@ function card(item) {
   const file={name:item.name},original=item.front;
   const state={image:null,back:null,notes:[],cuts:[],passed:false},product={id:'auto-'+hash((item.ids||[]).join(',')||item.name),name:item.name.replace(/\.[^.]+$/,'')};
   const head=el('div',{className:'hd',textContent:item.name}),row=el('div',{className:'row'},fig(original,'원본 앞면'),...(item.back?[fig(item.back,'원본 뒷면')]:[]));
-  const bar=el('progress',{max:1,value:0,style:'width:320px'}),barText=el('span',{className:'st'}),barBox=el('div',{},bar,' ',barText);
+  const bar=el('progress',{max:1,value:0}),barText=el('span',{className:'st'});
   let timer=null;const tick=(i,n,label)=>{bar.max=n;bar.value=i;const t0=Date.now();clearInterval(timer);barText.textContent=`${i}/${n} 단계 · ${label}`;if(i<n)timer=setInterval(()=>{barText.textContent=`${i}/${n} 단계 · ${label} · ${Math.round((Date.now()-t0)/1000)}초 경과`;},1000);};
-  const status=el('div',{className:'st'}),actions=el('div',{className:'act'}),box=el('div',{className:'card'},head,barBox,...(item.notes?.length?[el('div',{className:'st no',textContent:'분류 확인 필요: '+item.notes.join(' / ')})]:[]),row,status,actions);
-  const set=(t,cls='')=>{status.textContent=t;status.className='st '+cls;};
+  const status=el('div',{className:'status'}),actions=el('div',{className:'act'}),box=el('div',{className:'card'},el('div',{className:'top'},head,bar,barText),...(item.notes?.length?[el('div',{className:'warn',textContent:'분류 확인 필요: '+item.notes.join(' / ')})]:[]),row,status,actions);
+  const set=(t,cls='')=>{status.textContent=t;status.className='status '+cls;};
   function showAttempts(j) {
     for(const a of j.attempts){
       row.append(a.error?fig(null,`${a.n}회차 오류: ${a.error}`,'no'):fig(a.image,`${a.pass?'채택 가능':'큰 결함'} · ${a.summary}${a.notes?.length?' · 메모: '+a.notes.join(', '):''}${a.pass?'':' · '+a.fixes.join(' ')}`,a.pass?'ok':'no'));
@@ -154,16 +164,16 @@ function card(item) {
       set(`${auto?'자동 승인':'승인'}됨 · 드라이브 '${f.name}' 폴더에 저장했습니다.`,'ok');actions.textContent='';return true;
     }catch(e){set('저장 실패: '+e.message,'no');return false;}
   }
-  const approve=el('button',{textContent:'승인(드라이브 저장)',onclick:()=>doApprove()});
+  const approve=el('button',{textContent:'승인 · 드라이브 저장',className:'go',onclick:()=>doApprove()});
   const hold=el('button',{textContent:'보류',onclick:async()=>{const ok=await log({file:file.name,decision:'hold',notes:state.notes});set(ok?'보류로 기록했습니다.':'보류(드라이브 연결 전이라 기록은 남기지 않았습니다).');}});
   const reason=el('textarea',{placeholder:'반려 사유를 한글로 적어 주세요 (예: 소매 끝이 잘려 보여요)',rows:2,style:'display:none;width:100%'});
-  const redo=el('button',{textContent:'이 사유로 다시 편집(요금 발생)',style:'display:none',onclick:async()=>{
+  const redo=el('button',{textContent:'이 사유로 다시 편집',className:'primary paid',style:'display:none',onclick:async()=>{
     const text=reason.value.trim();if(!text)return set('반려 사유를 적어 주세요.','no');
     redo.disabled=true;set('사유를 반영해 다시 편집 중…');
     try{const j=await call({image:original,reason:text});await log({file:file.name,decision:'rejected',reason:text,fix:j.fix,notes:state.notes});if(j.fix)lessons=[...lessons.filter(x=>x!==j.fix),j.fix].slice(-5);showAttempts(j);}
     catch(e){set('다시 편집 실패: '+e.message,'no');}redo.disabled=false;
   }});
-  const reject=el('button',{textContent:'반려',onclick:()=>{reason.style.display='block';redo.style.display='inline';reason.focus();}});
+  const reject=el('button',{textContent:'반려',className:'danger',onclick:()=>{reason.style.display='block';redo.style.display='inline';reason.focus();}});
   // 모델컷 엔진 비교: 같은 기본 모델 사진 + 같은 옷으로 여러 엔진을 돌려 나란히 보고, 마음에 드는 것만 골라 저장합니다(유료).
   const slot=el('select',{},...Object.entries(SLOT_LABEL).map(([v,t])=>el('option',{value:v,textContent:t})));
   const ENG=[['google','Google 가상 피팅(Virtual Try-On)','약 $0.06/장(추정)'],['geminiTryon','나노바나나(Gemini) 사람+옷','Gemini 요금'],['fashn','FASHN 가상 피팅','약 $0.075~/장(추정)']];
@@ -220,9 +230,9 @@ function card(item) {
     }catch(e){cutMsg.className='st no';cutMsg.textContent=e.message;}
     makeCuts.disabled=false;make3.disabled=false;return ok;
   }
-  const makeCuts=el('button',{textContent:'선택한 엔진으로 모델컷 비교(유료)',onclick:()=>{const use=picks.filter(x=>x.c.checked);go(use,`${use.map(x=>x.label).join(', ')} — 엔진마다 1장씩 유료로 만듭니다. 진행할까요?`);}});
+  const makeCuts=el('button',{textContent:'선택한 엔진으로 비교',className:'paid',onclick:()=>{const use=picks.filter(x=>x.c.checked);go(use,`${use.map(x=>x.label).join(', ')} — 엔진마다 1장씩 유료로 만듭니다. 진행할까요?`);}});
   const cuts3=auto=>go(POSES.map(([n,pose])=>({id:'geminiTryon',label:`나노바나나 · ${n}`,pose})),'나노바나나로 같은 모델에 포즈를 달리한 모델컷 3장을 유료로 만듭니다. 진행할까요?',auto);
-  const make3=el('button',{textContent:'모델컷 3장 만들기 (나노바나나 기본 · 포즈 3가지)',className:'primary',onclick:()=>cuts3(false)});
+  const make3=el('button',{textContent:'모델컷 3장 만들기',className:'primary paid',onclick:()=>cuts3(false)});
   // 생성이 끝나면 자동으로 저장하고, 체크를 바꾼 뒤에는 이 버튼으로 다시 저장합니다(체크 해제한 컷은 드라이브에서 휴지통으로).
   async function saveNow(auto) {
     if(!chosen.length)return;
@@ -234,7 +244,7 @@ function card(item) {
     }catch(e){cutMsg.className='st no';cutMsg.textContent='저장 실패: '+e.message;}
   }
   const saveCuts=el('button',{textContent:'체크한 모델컷만 다시 저장',style:'display:none',onclick:()=>saveNow(false)});
-  box.append(el('h3',{textContent:'모델컷'}),el('div',{className:'act'},slot,...picks.map(x=>x.node)),el('div',{className:'act'},make3,makeCuts,saveCuts),cutMsg,cutsRow);
+  box.append(sec('모델컷',true,info('나노바나나로 같은 기본 모델에 포즈 3가지(정면·살짝 옆모습·편한 자세)로 입혀 3장을 만듭니다. 만든 뒤 자동 검수해서 큰 결함은 저장에서 빼고 나머지는 드라이브에 자동 저장합니다. 체크를 바꾸면 ‘체크한 모델컷만 다시 저장’을 누르세요. 왼쪽 칸은 구도(상의·하의·원피스)입니다.'),el('div',{className:'act'},slot,make3,saveCuts),cutMsg,cutsRow,more('다른 엔진과 비교 (고급)',el('div',{className:'act'},...picks.map(x=>x.node)),el('div',{className:'act'},makeCuts))));
   // 상세페이지: 승인한 1단계 사진 + 모델컷 + 문구 + 사이즈표(사장님 입력) → 한 장의 PNG
   const T={pt:Object.fromEntries(POINT_FIELDS.map(([k,l])=>[k,el('input',{placeholder:l,size:10})])),ship:el('textarea',{placeholder:'배송·교환 안내 문구(직접 입력, 이 브라우저에 기억됨. 비우면 상세페이지에 넣지 않음)',rows:2,style:'width:100%',value:commonShip(),onchange:()=>setCommonShip(T.ship.value)}),name:el('input',{placeholder:'상품명',size:30}),intro:el('input',{placeholder:'소개 한 줄',size:50}),desc:el('textarea',{placeholder:'상품 설명',rows:3,style:'width:100%'}),
     material:el('input',{placeholder:'소재 (라벨 확인값)',size:30,value:D.material||''}),care:el('input',{placeholder:'세탁 (예: 손세탁)',size:30,value:D.care||''}),fit:el('input',{placeholder:'핏 (예: 여유 있는 기본 핏)',size:30,value:D.fit||''})};
@@ -245,13 +255,13 @@ function card(item) {
     rows.forEach((r,i)=>t.append(el('tr',{},...f.map(([k])=>el('td',{},el('input',{size:8,value:r[k]||'',oninput:e=>{r[k]=e.target.value;}}))),el('td',{},el('button',{textContent:'삭제',disabled:rows.length===1,onclick:()=>{rows.splice(i,1);drawSize();}})))));
     sizeBox.append(t,el('button',{textContent:'사이즈 행 추가',disabled:rows.length>=12,onclick:()=>{rows.push(newSizeRow());drawSize();}}));};
   garment.onchange=drawSize;drawSize();
-  const pageMsg=el('div',{className:'st'}),pagePrev=el('div',{}),pageBlob={b:null};
+  const pageMsg=el('div',{className:'st'}),pagePrev=el('div',{className:'preview'}),pageBlob={b:null};
   async function doCopy() {
     if(!state.image){pageMsg.textContent='먼저 1단계 결과가 필요합니다.';return false;}let ok=false;
     copyBtn.disabled=true;pageMsg.className='st';pageMsg.textContent='사진에서 보이는 내용으로 문구를 쓰는 중…';
     try{const c=await call({action:'copy',image:state.image,name:T.name.value});T.name.value=T.name.value||c.headline;T.intro.value=c.intro;T.desc.value=c.description;pageMsg.textContent='초안입니다. 소재·치수 같은 사진으로 알 수 없는 내용은 쓰지 않았으니, 확인하고 고쳐 주세요.';ok=true;if(!igCap.value.trim())igDraft.onclick();}
     catch(e){pageMsg.className='st no';pageMsg.textContent=e.message;}copyBtn.disabled=false;return ok;}
-  const copyBtn=el('button',{textContent:'문구 자동 작성 (Claude, 유료)',onclick:()=>doCopy()});
+  const copyBtn=el('button',{textContent:'문구 자동 작성',className:'paid',onclick:()=>doCopy()});
   async function doPage() {
     if(!state.image){pageMsg.textContent='먼저 1단계 결과가 필요합니다.';return false;}let ok=false;
     makePage.disabled=true;pageMsg.className='st';pageMsg.textContent='상세페이지를 그리는 중…';
@@ -260,18 +270,18 @@ function card(item) {
       const blocks=documentBlocks({slots:{hero:{enabled:true,image:state.image,label:'정면'},...(state.back?{back:{enabled:true,image:state.back,label:'후면'}}:{})},texts,garment:garment.value,rows,v2:true,layout:'dooson',modelCuts:chosen.map(c=>({src:c.image})),name:product.name,point:Object.fromEntries(POINT_FIELDS.map(([k])=>[k,T.pt[k].value])),seller:{guide:T.ship.value}});
       if(T.desc.value.trim()){const i=blocks.findIndex(b=>b.role==='hero');blocks.splice(i<0?1:i+1,0,{kind:'text',value:T.desc.value,size:26,role:'body'});}
       pageBlob.b=await renderDocument(blocks);
-      pagePrev.textContent='';pagePrev.append(el('img',{src:URL.createObjectURL(pageBlob.b),style:'max-width:430px;border:1px solid #ccc'}));
+      pagePrev.textContent='';pagePrev.append(el('img',{src:URL.createObjectURL(pageBlob.b),alt:'상세페이지 미리보기'}));
       pageMsg.textContent='미리보기입니다. 사이즈표 숫자는 사장님이 직접 입력한 값만 들어갑니다(빈칸은 —).';savePage.style.display='inline';ok=true;
     }catch(e){pageMsg.className='st no';pageMsg.textContent='만들기 실패: '+e.message;}makePage.disabled=false;return ok;}
-  const makePage=el('button',{textContent:'상세페이지 미리보기 만들기',onclick:()=>doPage()});
+  const makePage=el('button',{textContent:'미리보기 만들기',className:'primary',onclick:()=>doPage()});
   async function doSavePage() {
     try{const f=await connect();pageMsg.textContent='드라이브에 저장 중…';
       const pf=await productPhotoFolder(f.id,product); // 1단계·모델컷이 저장되는 그 상품 폴더
       await uploadProductFile(pf.id,product,{kind:'detailpage',name:`${product.name} 상세페이지.png`,blob:pageBlob.b});
       await log({file:file.name,decision:'detailpage_saved'});pageMsg.className='st ok';pageMsg.textContent=`저장했습니다 · 드라이브 '${f.name}' / '${pf.name}' 폴더(1단계·모델컷과 같은 폴더)`;return true;}
     catch(e){pageMsg.className='st no';pageMsg.textContent='저장 실패: '+e.message;return false;}}
-  const savePage=el('button',{textContent:'상세페이지 드라이브에 저장',style:'display:none',onclick:()=>doSavePage()});
-  box.append(el('h3',{textContent:'상세페이지'}),el('div',{className:'act'},'옷 종류 ',garment,' ',T.name,' ',T.intro),el('div',{},T.desc),el('div',{className:'act'},T.material,' ',T.care,' ',T.fit),el('div',{className:'act'},'핵심 포인트(사진으로 알 수 없는 것, 빈칸은 생략) ',...POINT_FIELDS.map(([k])=>T.pt[k])),el('div',{},T.ship),el('div',{},'사이즈표(직접 입력):',sizeBox),el('div',{className:'act'},copyBtn,makePage,savePage),pageMsg,pagePrev);
+  const savePage=el('button',{textContent:'드라이브에 저장',className:'go',style:'display:none',onclick:()=>doSavePage()});
+  box.append(sec('상세페이지',true,info('승인한 사진 + 모델컷 + 문구 + 사이즈표를 한 장의 이미지로 만듭니다. 소재·세탁·사이즈·핵심 포인트는 사진으로 알 수 없으니 ‘입력 칸’을 열어 직접 적은 뒤 미리보기를 다시 만들어 주세요. 핵심 포인트는 빈칸이면 빠지고, 사이즈표 숫자는 직접 입력한 값만 들어갑니다(빈칸은 —).'),el('div',{className:'act'},makePage,savePage,copyBtn),pageMsg,pagePrev,more('입력 칸 열기 (상품명·설명·소재·핵심 포인트·사이즈표)',el('div',{className:'act'},'옷 종류 ',garment,' ',T.name,' ',T.intro),el('div',{},T.desc),el('div',{className:'act'},T.material,' ',T.care,' ',T.fit),el('div',{className:'act'},'핵심 포인트 ',...POINT_FIELDS.map(([k])=>T.pt[k])),el('div',{},T.ship),el('div',{className:'sub'},'사이즈표'),sizeBox)));
   // ---- 등록: 인스타그램 게시 / 쿠팡 이미지 묶음 / 네이버(비공개 자동 등록 + 이미지 묶음) ----
   const regMsg=el('div',{className:'st'}),igCap=el('textarea',{rows:6,style:'width:100%',placeholder:'인스타 캡션(아래 "캡션 초안"을 누르면 채워집니다)'}),igTags=el('input',{placeholder:'해시태그 (최대 5개, 예: #데일리룩 #여성의류)',size:40,value:D.hashtags||''});
   const igPw=el('input',{type:'password',placeholder:'게시 비밀번호',size:16,autocomplete:'off'});try{igPw.value=D.password||localStorage.getItem(IG_PW_KEY)||'';}catch{}
@@ -281,7 +291,7 @@ function card(item) {
     const list=slideList(),ai=aiLineOf(list);
     igCap.value=[T.name.value,T.intro.value,'',ai,'',ensureBrand(igTags.value)].filter((x,i,a)=>x||(i>0&&a[i-1])).join('\n').trim();
     regMsg.className='st';regMsg.textContent='초안입니다. 소재·가격 같은 확인된 내용만 직접 더하세요. AI 모델컷이 포함되면 AI 표시 문구가 필요합니다.';}});
-  const igPost=el('button',{textContent:'인스타그램에 게시',onclick:async()=>{
+  const igPost=el('button',{textContent:'인스타그램에 게시',className:'primary',onclick:async()=>{
     if(!state.image)return regMsg.textContent='먼저 1단계 결과가 필요합니다.';
     const list=slideList(),caption=igCap.value.trim(),prob=hashtagProblem(caption);
     if(!caption)return regMsg.textContent='캡션을 먼저 적어 주세요.';
@@ -321,10 +331,10 @@ function card(item) {
   const nvBtn=pack('스마트스토어 이미지 묶음(ZIP) 만들기','naver','스마트스토어',NAVER_DETAIL);
   const nvAuto=naverCardSection({log,get:()=>({image:state.image,chosen,page:pageBlob.b,name:T.name.value.trim()||product.name,material:T.material.value,care:T.care.value,sizes:rows.map(r=>String(r.size||'').trim()).filter(Boolean),productId:product.id,file:file.name,color:item.color||''})});
 
-  box.append(el('h3',{textContent:'등록'}),
-    el('div',{},el('b',{textContent:'인스타그램 '}),'(정면 + 모델컷 최대 2장 + 사이즈 입력 시 사이즈 카드)'),el('div',{},igTags),el('div',{},igCap),el('div',{className:'act'},igPw,igDraft,igPost),
-    cpAuto,el('div',{className:'act'},'직접 올리실 때: ',cpBtn),
-    nvAuto,el('div',{className:'act'},'직접 올리실 때: ',nvBtn,' (상세 이미지는 가로 860px로 4000px씩 나눔, 최대 높이 규격은 확인 못 함)'),regMsg);
+  box.append(sec('등록 · 인스타·쿠팡·스마트스토어',false,null,
+    el('div',{className:'sub'},'인스타그램',info('정면 + 모델컷 최대 2장 + 사이즈를 입력했으면 사이즈 카드까지 올립니다.')),el('div',{},igTags),el('div',{},igCap),el('div',{className:'act'},igPw,igDraft,igPost),
+    cpAuto,el('div',{className:'act'},cpBtn,info('직접 올리실 때 쓰는 이미지 묶음입니다(대표·추가·상세 분할).')),
+    nvAuto,el('div',{className:'act'},nvBtn,info('직접 올리실 때 쓰는 이미지 묶음입니다. 상세 이미지는 가로 860px로 4000px씩 나눕니다(최대 높이 규격은 확인 못 함).')),regMsg));
   actions.append(approve,reject,hold,reason,redo);
   async function run() {
     set('편집·검수 중… (보통 1~2분)');
@@ -343,7 +353,7 @@ function card(item) {
       set(`작업 완료 · 원본 ${item.ids?.length||0}장을 '작업완료' 폴더로 옮겼습니다.`,'ok');doneBtn.style.display='none';return true;}
     catch(e){set('원본 옮기기 실패: '+e.message,'no');return false;}
   }
-  const doneBtn=el('button',{textContent:'작업 완료 처리(원본을 작업완료 폴더로)',onclick:()=>finish(),style:item.ids?.length?'':'display:none'});
+  const doneBtn=el('button',{textContent:'작업 완료 처리',title:'원본을 작업완료 폴더로 옮깁니다',onclick:()=>finish(),style:item.ids?.length?'':'display:none'});
   actions.append(doneBtn);
   // 자동 진행: 편집·검수 → 승인 저장 → 모델컷 → 문구 → 상세페이지 → 저장 → 원본 이동. 어느 단계든 실패·큰 결함이면 멈추고 사장님 확인으로 넘깁니다.
   async function auto(opt) {
@@ -427,7 +437,7 @@ async function saveBaseModel(slot,image,name) {
 }
 (function baseModelUI(){
   const slot=$('bmSlot'),out=$('bmOut'),msg=$('bmMsg');
-  const show=src=>{const g=fig(src,'후보'),b=el('button',{textContent:'이 모델을 기본 모델로 저장',onclick:async()=>{
+  const show=src=>{const g=fig(src,'후보'),b=el('button',{textContent:'기본 모델로 저장',className:'primary',onclick:async()=>{
     b.disabled=true;msg.textContent='드라이브에 저장 중…';
     try{await saveBaseModel(slot.value,await toJpeg(src),$('bmName').value);msg.className='st ok';msg.textContent=`저장했습니다 · '${SLOT_LABEL[slot.value]}' 기본 모델이 드라이브 모델보관함에 들어갔습니다. 아래 모델컷은 가장 최근에 저장한 모델로 만들어지고, 얼굴 위쪽은 앱이 잘라 냅니다.`;}
     catch(e){msg.className='st no';msg.textContent='저장 실패: '+e.message;}b.disabled=false;}});g.append(b);out.append(g);};

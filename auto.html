@@ -1,61 +1,168 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>두손 자동 제작</title>
-<style>body{font:14px system-ui;margin:24px;max-width:1300px}.row{display:flex;gap:10px;align-items:flex-start;margin:8px 0 6px;flex-wrap:wrap}.row figure{margin:0;width:23%}.row img{width:100%;background:#eee}.ok{color:#080}.no{color:#b00}.hd{font-weight:700;font-size:16px}.st{margin:4px 0}.act button{margin-right:6px}
-.flow{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.flow div{background:#f3f3f3;border-radius:6px;padding:6px 10px}.flow b{display:block}.card{border:1px solid #ddd;border-radius:8px;padding:12px;margin:14px 0}.box{border:1px solid #ddd;border-radius:8px;padding:12px;margin:10px 0}h2{margin-top:26px}details.once{border:1px solid #ddd;border-radius:8px;padding:8px 12px;margin:8px 0}details.once summary{font-weight:700;font-size:16px;cursor:pointer}</style></head>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* 사진 중심 화면: 사진은 크게, 버튼은 눈에 띄게, 설명은 동그라미 i 아이콘 뒤에 숨김 */
+:root{--ink:#16161d;--sub:#6b6b75;--line:#e6e4df;--bg:#f6f5f2;--card:#fff;--ok:#127a3e;--okbg:#e6f4ec;--no:#c0262d;--nobg:#fdecec;--paid:#b45309;--paidbg:#fff4e0;--r:14px}
+*{box-sizing:border-box}
+body{font:14px/1.5 'Noto Sans KR',system-ui,sans-serif;margin:0;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1320px;margin:0 auto;padding:0 20px 60px}
+a{color:inherit}
+input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff;max-width:100%}
+input[type=checkbox]{padding:0}
+textarea{width:100%}
+label{color:var(--sub);font-size:13px}
+table{border-collapse:collapse}td,th{border:1px solid var(--line);padding:3px}
+/* 버튼: 기본은 흰 테두리, 주요 동작은 검정, 승인·자동 진행은 초록, 반려는 빨강, 유료는 노란 표시 */
+button,a.btn{display:inline-block;font:inherit;font-weight:500;text-decoration:none;cursor:pointer;border:1px solid #cfccc4;background:#fff;color:var(--ink);border-radius:999px;padding:8px 16px;margin:3px 6px 3px 0;line-height:1.4}
+button:hover,a.btn:hover{border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary,a.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700;padding:10px 20px}
+button.primary:hover,a.btn.primary:hover{background:#000}
+button.go{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:700;padding:10px 20px}
+button.big{font-size:16px;padding:14px 30px}
+button.danger{border-color:var(--no);color:var(--no)}
+button.paid::after{content:'유료';margin-left:8px;font-size:11px;font-weight:700;background:var(--paidbg);color:var(--paid);border-radius:999px;padding:1px 7px;vertical-align:1px}
+.filebtn{display:inline-flex;align-items:center;gap:8px;background:var(--ink);color:#fff;font-size:14px;font-weight:700;border-radius:999px;padding:10px 20px;cursor:pointer;margin:3px 6px 3px 0}
+.filebtn.light{background:#fff;color:var(--ink);border:1px solid #cfccc4;font-weight:500;padding:8px 16px}
+.filebtn input{display:none}
+/* 동그라미 i: 누르면 설명이 펼쳐짐 */
+details.i{display:inline-block;position:relative;vertical-align:middle;margin-left:6px}
+details.i>summary{list-style:none;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--sub);color:var(--sub);font:italic 700 12px/17px Georgia,serif;text-align:center;cursor:pointer;user-select:none}
+details.i>summary::-webkit-details-marker{display:none}
+details.i[open]>summary{background:var(--ink);border-color:var(--ink);color:#fff}
+details.i .tip{position:absolute;z-index:30;left:-10px;top:26px;width:min(420px,80vw);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.12);padding:12px 14px;font:400 13px/1.6 'Noto Sans KR',system-ui,sans-serif;color:var(--ink);white-space:normal;text-align:left}
+/* 상단 */
+header{position:sticky;top:0;z-index:20;background:rgba(246,245,242,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);margin-bottom:18px}
+header .wrap{display:flex;align-items:center;gap:12px;padding-top:12px;padding-bottom:12px;flex-wrap:wrap}
+h1{font-size:20px;margin:0;letter-spacing:-.3px}
+#drive{color:var(--sub);font-size:13px}
+.grow{flex:1}
+.flow{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 6px;padding:0;list-style:none;counter-reset:s -1}
+.flow li{counter-increment:s;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 6px;font-size:13px;font-weight:500}
+.flow li::before{content:counter(s);display:inline-block;width:20px;height:20px;border-radius:50%;background:var(--ink);color:#fff;text-align:center;font-size:11px;line-height:20px;margin-right:6px}
+h2{font-size:17px;margin:28px 0 10px;display:flex;align-items:center}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+/* 처음 설정: 작은 타일, 열면 한 줄 전체 */
+.setup{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+details.once{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+details.once[open]{grid-column:1/-1}
+details.once>summary{font-weight:700;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px}
+details.once>summary::-webkit-details-marker{display:none}
+details.once>summary::after{content:'＋';margin-left:auto;color:var(--sub)}
+details.once[open]>summary::after{content:'－'}
+.box{margin:10px 0}
+/* 상태 문구 */
+.st{margin:4px 0;color:var(--sub);font-size:13px}
+.ok{color:var(--ok)}.no{color:var(--no)}
+.st.ok,.st.no{font-weight:500}
+.act{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:6px 0}
+.act button,.act a.btn{margin:0}
+.opts{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.opts label{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:6px 12px;color:var(--ink)}
+progress{height:8px;accent-color:var(--ok)}
+#allBar{width:100%;max-width:520px}
+/* 사진 묶음: 크게, 설명은 한 줄로 */
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin:12px 0}
+.row figure{margin:0;min-width:0}
+.row img{display:block;width:100%;aspect-ratio:3/4;object-fit:contain;background:#f1efea;border-radius:12px;cursor:zoom-in}
+.row figure>.noimg{display:flex;align-items:center;justify-content:center;aspect-ratio:3/4;background:var(--nobg);border-radius:12px;color:var(--no);font-weight:700}
+.row figcaption{display:flex;align-items:center;margin-top:6px;font-size:13px;font-weight:500}
+.row figcaption .cap{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row figure>label{display:inline-flex;gap:6px;align-items:center;margin-top:4px}
+.row figure>button{margin-top:6px}
+.preview img{max-width:430px;width:100%;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
+/* 품목 카드 */
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:16px 0;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.card .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hd{font-weight:700;font-size:17px}
+.card .top progress{width:220px}
+.card .top .st{margin:0}
+.warn{display:inline-block;background:var(--nobg);color:var(--no);border-radius:8px;padding:4px 10px;font-size:13px;margin:6px 0}
+.card .status{font-size:15px;font-weight:700;margin:4px 0;color:var(--ink)}
+.card .status.ok{color:var(--ok)}.card .status.no{color:var(--no)}
+details.sec{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
+details.sec>summary{cursor:pointer;font-weight:700;font-size:15px;padding:10px 0;list-style:none;display:flex;align-items:center}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::after{content:'▾';margin-left:8px;color:var(--sub);transition:transform .15s}
+details.sec:not([open])>summary::after{transform:rotate(-90deg)}
+details.more{margin:8px 0}
+details.more>summary{cursor:pointer;color:var(--sub);font-size:13px}
+.sub{font-weight:700;margin:12px 0 4px;display:flex;align-items:center}
+.zoom{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
+.zoom img{max-width:94vw;max-height:94vh;object-fit:contain;background:#fff;border-radius:6px}
+@media (max-width:600px){.row{grid-template-columns:repeat(2,1fr)}.wrap{padding:0 12px 40px}}
+</style></head>
 <body>
+<header><div class="wrap">
 <h1>두손 자동 제작</h1>
-<div class="box" style="background:#f6faff"><b>다른 컴퓨터에서 쿠팡·네이버 자동 등록 준비 (Windows, 컴퓨터마다 한 번)</b>
-<ol style="margin:6px 0">
-<li><a href="/iopaint/install-iopaint.bat" download>① PC 프로그램 설치 (install-iopaint.bat)</a> — 받아서 더블클릭. 끝나면 바탕화면에 ‘IOPaint Start’·‘Naver Keys’·‘Coupang Keys’가 생깁니다.</li>
-<li><a href="/iopaint/naver-keys.bat" download>② 네이버 키 입력 (naver-keys.bat)</a> — 바탕화면 ‘Naver Keys’와 같습니다. ①을 먼저 하세요.</li>
-<li><a href="/iopaint/coupang-keys.bat" download>③ 쿠팡 키 입력 (coupang-keys.bat)</a> — 바탕화면 ‘Coupang Keys’와 같습니다. ①을 먼저 하세요.</li>
+<details class="i"><summary>i</summary><div class="tip">옷걸이 사진(앞·뒤)을 올리면 <b>한 품목씩 자동으로</b> 진행합니다. 큰 결함이나 오류가 나면 그 품목만 멈추고 다음 품목으로 넘어가며, 멈춘 품목은 카드에서 확인 후 이어서 진행합니다.<br><b>유료 단계</b>: 분류·검수·문구(Claude), 편집·모델컷(나노바나나). 유료 버튼에는 노란 ‘유료’ 표시가 있습니다.</div></details>
+<span class="grow"></span>
+<span id="drive">드라이브 연결 전</span>
+<button id="connect" class="primary">구글 드라이브 연결</button>
+</div></header>
+
+<div class="wrap">
+<ol class="flow">
+<li title="처음 한 번">기본 모델</li><li title="같은 옷 앞·뒤 묶기">올리기·분류</li><li title="옷걸이·배경 제거">편집·검수</li><li title="자동 검수">모델컷 3장</li><li title="드라이브 저장">상세페이지</li><li title="원본 → 작업완료 폴더">작업 완료</li><li title="인스타·쿠팡·스마트스토어">등록</li>
 </ol>
-<span class="st">그다음 바탕화면 ‘IOPaint Start’를 켜 두고 등록하세요. ※ 쿠팡·네이버는 등록한 인터넷 주소(IP)에서만 요청을 받으므로, 다른 컴퓨터(다른 장소)라면 그 컴퓨터의 IP를 쿠팡 WING·네이버 커머스API센터에 추가로 등록해야 할 수 있습니다.</span></div>
-<p>옷걸이 사진(앞·뒤)을 올리면 아래 순서대로 <b>한 품목씩 자동으로</b> 진행합니다. 큰 결함이나 오류가 나면 그 품목만 멈추고 다음 품목으로 넘어가며, 멈춘 품목은 카드에서 확인 후 이어서 진행합니다. <b>유료 단계</b>: 분류·검수·문구(Claude), 편집·모델컷(나노바나나).</p>
-<div class="flow">
-<div><b>0. 기본 모델</b>처음 한 번</div><div><b>1. 올리기·분류</b>같은 옷 앞·뒤 묶기</div><div><b>2. 사진 편집·검수</b>옷걸이·배경 제거</div><div><b>3. 모델컷 3장</b>자동 검수</div><div><b>4. 상세페이지</b>드라이브 저장</div><div><b>5. 작업 완료</b>원본 → 작업완료 폴더</div><div><b>6. 등록</b>인스타·쿠팡·스마트스토어</div>
+
+<h2>처음 설정<details class="i"><summary>i</summary><div class="tip">컴퓨터마다 또는 처음 한 번만 하면 됩니다. 사진 올리기·저장에는 구글 드라이브 연결이 필요합니다.</div></details></h2>
+<div class="setup">
+<details class="once"><summary>PC 프로그램</summary>
+<div class="box"><b>쿠팡·네이버 자동 등록 준비 (Windows, 컴퓨터마다 한 번)</b>
+<details class="i"><summary>i</summary><div class="tip">네이버·쿠팡 등록과 무료 배경 지우기는 사장님 PC의 프로그램이 함께 합니다. 처음 한 번(또는 새 기능이 추가됐을 때) 설치 파일을 받아 더블클릭한 뒤 바탕화면 ‘IOPaint Start’를 켜 두고 등록하세요.<br>※ 쿠팡·네이버는 등록한 인터넷 주소(IP)에서만 요청을 받으므로, 다른 컴퓨터(다른 장소)라면 그 컴퓨터의 IP를 쿠팡 WING·네이버 커머스API센터에 추가로 등록해야 할 수 있습니다.</div></details>
+<div class="act" style="margin-top:10px">
+<a class="btn primary" href="/iopaint/install-iopaint.bat" download>① PC 프로그램 설치</a>
+<a class="btn" href="/iopaint/naver-keys.bat" download>② 네이버 키 입력</a>
+<a class="btn" href="/iopaint/coupang-keys.bat" download>③ 쿠팡 키 입력</a>
 </div>
-<p><button id="connect">구글 드라이브 연결</button> <span id="drive">연결 전 (사진 올리기·저장에 필요합니다)</span></p>
-
-<details class="once"><summary>공통 문구 (처음 한 번)</summary>
-<div class="box">배송·교환 안내 — 한 번 적으면 모든 상품 상세페이지에 들어갑니다. 상품 카드에서 고쳐도 그 내용이 다시 공통 문구가 됩니다. 비우면 넣지 않습니다.
-<textarea id="ship" rows="3" style="width:100%" placeholder="예: 상품 수령 후 7일 이내 교환·반품 가능 / 반품 배송비 편도 ○○원 …"></textarea><span id="shipMsg" class="st"></span></div>
-
+<span class="st">①을 먼저 하세요. 끝나면 바탕화면에 ‘IOPaint Start’·‘Naver Keys’·‘Coupang Keys’가 생깁니다.</span></div>
 </details>
-<p class="st">네이버·쿠팡 등록과 무료 배경 지우기는 사장님 PC의 프로그램이 함께 합니다. 처음 한 번(또는 새 기능이 추가됐을 때): <a href="/iopaint/install-iopaint.bat" download>PC 설치 파일(install-iopaint.bat) 받기</a> → 더블클릭 → 바탕화면 ‘IOPaint Start’로 켜기.</p>
-<details class="once"><summary>상품 공통 기본값 (처음 한 번)</summary>
+<details class="once"><summary>공통 문구</summary>
+<div class="box"><b>배송·교환 안내</b><details class="i"><summary>i</summary><div class="tip">한 번 적으면 모든 상품 상세페이지에 들어갑니다. 상품 카드에서 고쳐도 그 내용이 다시 공통 문구가 됩니다. 비우면 넣지 않습니다.</div></details>
+<textarea id="ship" rows="3" placeholder="예: 상품 수령 후 7일 이내 교환·반품 가능 / 반품 배송비 편도 ○○원 …"></textarea><span id="shipMsg" class="st"></span></div>
+</details>
+<details class="once"><summary>상품 기본값</summary>
 <div class="box" id="defaultsBox"></div>
-
 </details>
-<details class="once"><summary>네이버 스마트스토어 (처음 한 번)</summary>
+<details class="once"><summary>네이버</summary>
 <div class="box" id="naverBox"></div>
-
 </details>
-<details class="once"><summary>쿠팡 (처음 한 번)</summary>
+<details class="once"><summary>쿠팡</summary>
 <div class="box" id="coupangBox"></div>
-
 </details>
-<details class="once"><summary>0. 기본 모델 (처음 한 번)</summary>
-<p>모델컷은 모두 <b>같은 사람(기본 모델)</b>에게 옷을 입혀 만듭니다. 여기서 만든 모델이 드라이브에 저장되고, 구도별로 가장 최근 모델을 씁니다.</p>
-<p>구도 <select id="bmSlot"><option value="top">상의(상반신)</option><option value="bottom">하의(하반신)</option><option value="dress">원피스</option></select>
-이름 <input id="bmName" placeholder="예: 모델 1" size="12">
-<button id="bmMake">후보 3장 만들기 (나노바나나, 유료)</button> 또는 내 사진 등록 <input id="bmFile" type="file" accept="image/*"> <span id="bmMsg" class="st"></span></p>
-<div id="bmOut" class="row"></div>
-
-</details>
-
-<h2>1. 사진 올리기 · 분류</h2>
+<details class="once"><summary>기본 모델</summary>
 <div class="box">
-<p>① 내 컴퓨터에서 여러 장 올리기 → 드라이브 <b>'작업중'</b> 폴더에 저장됩니다: <input id="files" type="file" accept="image/*" multiple></p>
-<p>② 또는 이미 '작업중' 폴더에 있는 사진 불러오기: <button id="refresh">작업중 폴더 다시 읽기</button></p>
-<p><span id="qMsg" class="st">드라이브를 연결하고 사진을 올리거나 폴더를 읽어 주세요.</span></p>
-<p>자동 진행에 포함: <label><input id="optCuts" type="checkbox" checked> 모델컷 3장(나노바나나·검수, 유료)</label> <label><input id="optCopy" type="checkbox" checked> 상세 문구 자동 작성(Claude, 유료)</label></p>
-<p><button id="go" disabled>분류하고 자동 진행 (요금 발생)</button></p>
-<p><progress id="allBar" max="1" value="0" style="width:420px"></progress> <b id="allText"></b></p>
+<div class="act"><b>모델컷에 쓸 같은 사람</b><details class="i"><summary>i</summary><div class="tip">모델컷은 모두 <b>같은 사람(기본 모델)</b>에게 옷을 입혀 만듭니다. 여기서 만든 모델이 드라이브에 저장되고, 구도별로 가장 최근 모델을 씁니다. 나노바나나로 후보 3장을 만들거나 내 사진을 등록할 수 있습니다.</div></details></div>
+<div class="act">
+<select id="bmSlot"><option value="top">상의(상반신)</option><option value="bottom">하의(하반신)</option><option value="dress">원피스</option></select>
+<input id="bmName" placeholder="이름 (예: 모델 1)" size="14">
+<button id="bmMake" class="primary paid">후보 3장 만들기</button>
+<label class="filebtn light">내 사진 등록<input id="bmFile" type="file" accept="image/*"></label>
+</div>
+<span id="bmMsg" class="st"></span>
+<div id="bmOut" class="row"></div>
+</div>
+</details>
 </div>
 
-<h2>2~6. 품목별 진행</h2>
-<p class="st">분류가 끝나면 품목마다 카드가 생기고, 카드 위 진행 막대에 지금 단계와 경과 시간이 나옵니다(편집·검수는 보통 1~2분, 모델컷 3장은 3~6분). 소재·세탁·사이즈·핵심 포인트는 사진으로 알 수 없어 비워 둔 채 만들어지니, 카드에서 입력한 뒤 "상세페이지 미리보기 만들기"로 다시 만들고 저장하세요.</p>
+<h2>사진 올리기</h2>
+<div class="panel">
+<div class="act">
+<label class="filebtn">＋ 사진 올리기<input id="files" type="file" accept="image/*" multiple></label>
+<button id="refresh">작업중 폴더 다시 읽기</button>
+<details class="i"><summary>i</summary><div class="tip">① 내 컴퓨터에서 여러 장 올리면 드라이브 <b>'작업중'</b> 폴더에 저장됩니다.<br>② 이미 '작업중' 폴더에 있는 사진은 ‘작업중 폴더 다시 읽기’로 불러옵니다.<br>모델컷 3장은 나노바나나·검수, 상세 문구는 Claude로 유료입니다.</div></details>
+</div>
+<p><span id="qMsg" class="st">드라이브를 연결하고 사진을 올리거나 폴더를 읽어 주세요.</span></p>
+<div class="opts"><label><input id="optCuts" type="checkbox" checked> 모델컷 3장 포함</label><label><input id="optCopy" type="checkbox" checked> 상세 문구 자동 작성</label></div>
+<button id="go" class="go big paid" disabled>분류하고 자동 진행</button>
+<div style="margin-top:12px"><progress id="allBar" max="1" value="0"></progress> <b id="allText"></b></div>
+</div>
+
+<h2>품목<details class="i"><summary>i</summary><div class="tip">분류가 끝나면 품목마다 카드가 생기고, 카드 위 진행 막대에 지금 단계와 경과 시간이 나옵니다(편집·검수는 보통 1~2분, 모델컷 3장은 3~6분). 소재·세탁·사이즈·핵심 포인트는 사진으로 알 수 없어 비워 둔 채 만들어지니, 카드의 ‘상세페이지’에서 입력한 뒤 "미리보기 만들기"로 다시 만들고 저장하세요. 사진을 누르면 크게 볼 수 있습니다.</div></details></h2>
 <div id="out"></div>
+</div>
 <script type="module" src="/src/autoPage.js"></script></body></html>
